@@ -304,6 +304,7 @@ describe('mcp public command help', () => {
       'mcp',
       'plugin',
       'skill',
+      'resource',
       'self',
       'profile',
     ]);

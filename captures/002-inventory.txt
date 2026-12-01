@@ -1,0 +1,26 @@
+┌  allagents v1.28.0
+│
+◇  Workspace ──────────╮
+│                      │
+│  Workspace: .        │
+│  Project plugins: 0  │
+│  User plugins: 0     │
+│  Marketplaces: 0     │
+│  Update: up to date  │
+│                      │
+├──────────────────────╯
+│
+◇  What would you like to do?
+│  Resources
+│
+◇  Resource scope
+│  Project
+│
+◆  Project resources
+│  ● project.json · untracked (hook · /tmp/aa-resources-LiiWVD/evidence-fixture/project/.github/hooks/project.json)
+│  ○ AGENTS.md · untracked
+│  ○ review · untracked
+│  ○ review · untracked
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

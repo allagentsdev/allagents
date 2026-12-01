@@ -1,0 +1,35 @@
+│  Resources
+│
+◇  Resource scope
+│  Project
+│
+◇  Project resources
+│  project.json · untracked
+│
+◇  project.json ───────────────────────────────────────────────────────────────────────╮
+│                                                                                      │
+│  Project · hook · untracked                                                          │
+│  Path: /tmp/aa-resources-LiiWVD/evidence-fixture/project/.github/hooks/project.json  │
+│  Clients: copilot                                                                    │
+│                                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  project.json (Project)
+│  Back
+│
+◇  Project resources
+│  AGENTS.md · untracked
+│
+◇  AGENTS.md ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│  Project · instruction · untracked                                                                                   │
+│  Path: /tmp/aa-resources-LiiWVD/evidence-fixture/project/AGENTS.md                                                   │
+│  Clients: claude, copilot, codex, pi, omp, cursor, opencode, gemini, factory, ampcode, vscode, openclaw, windsurf,   │
+│  cline, continue, roo, kilo, trae, augment, zencoder, junie, openhands, kiro, replit, kimi, universal                │
+│                                                                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  AGENTS.md (Project)
+│  ● Back
+│  ↑/↓ to navigate • Enter: confirm
+└

@@ -1,0 +1,35 @@
+│  ./missing
+│
+◇  Reinstall stopped
+│
+■  Source path does not exist. Choose another source.
+│
+◇  review (Project)
+│  Reinstall with AllAgents
+│
+◇  Source for review (Project)
+│  demo/review
+│
+◒  Preparing reinstall preview...
+◇  Reinstall preview ready
+│
+◇  Reinstall preview ──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│  Source: https://github.com/demo/review.git#subdir=skills%2Freview                                                   │
+│  Scope: Project                                                                                                      │
+│  Destination: /tmp/aa-resources-LiiWVD/evidence-fixture/project/.agents/skills/review                                │
+│  Destination: /tmp/aa-resources-LiiWVD/evidence-fixture/project/.claude/skills/review                                │
+│                                                                                                                      │
+│  Replace SKILL.md                                                                                                    │
+│  Remove local-notes.md                                                                                               │
+│  Add upstream.txt                                                                                                    │
+│  Replace link /tmp/aa-resources-LiiWVD/evidence-fixture/project/.agents/skills/review → ../../../external/review     │
+│  Replace link /tmp/aa-resources-LiiWVD/evidence-fixture/project/.claude/skills/review → ../../.agents/skills/review  │
+│                                                                                                                      │
+│  The existing installer keeps its lock entry.                                                                        │
+│                                                                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  Reinstall review with AllAgents?
+│  ○ Yes / ● No
+└

@@ -1,0 +1,35 @@
+│
+◇  Project resources
+│  AGENTS.md · untracked
+│
+◇  AGENTS.md ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│  Project · instruction · untracked                                                                                   │
+│  Path: /tmp/aa-resources-LiiWVD/evidence-fixture/project/AGENTS.md                                                   │
+│  Clients: claude, copilot, codex, pi, omp, cursor, opencode, gemini, factory, ampcode, vscode, openclaw, windsurf,   │
+│  cline, continue, roo, kilo, trae, augment, zencoder, junie, openhands, kiro, replit, kimi, universal                │
+│                                                                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  AGENTS.md (Project)
+│  Back
+│
+◇  Project resources
+│  review · untracked
+│
+◇  review ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                     │
+│  Project · skill · untracked                                                                                        │
+│  Path: /tmp/aa-resources-LiiWVD/evidence-fixture/project/.claude/skills/review                                      │
+│  Clients: claude, pi, omp, vscode, universal, antigravity, antigravity-cli, deepagents, dexto, firebender, goose,   │
+│  sarvam-code, warp, zed                                                                                             │
+│  Also at: /tmp/aa-resources-LiiWVD/evidence-fixture/project/.agents/skills/review                                   │
+│  Source: demo/review                                                                                                │
+│                                                                                                                     │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  review (Project)
+│  ● Reinstall with AllAgents
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

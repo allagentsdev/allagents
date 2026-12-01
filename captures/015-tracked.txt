@@ -1,0 +1,35 @@
+│  Replace SKILL.md                                                                                                    │
+│  Remove local-notes.md                                                                                               │
+│  Add upstream.txt                                                                                                    │
+│  Replace link /tmp/aa-resources-LiiWVD/evidence-fixture/project/.agents/skills/review → ../../../external/review     │
+│  Replace link /tmp/aa-resources-LiiWVD/evidence-fixture/project/.claude/skills/review → ../../.agents/skills/review  │
+│                                                                                                                      │
+│  The existing installer keeps its lock entry.                                                                        │
+│                                                                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Reinstall review with AllAgents?
+│  Yes
+│
+
+◒  Reinstalling skill...
+◇  Reinstalled review with AllAgents
+│
+◇  Project resources
+│  review · tracked
+│
+◇  review ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                     │
+│  Project · skill · tracked                                                                                          │
+│  Path: /tmp/aa-resources-LiiWVD/evidence-fixture/project/.claude/skills/review                                      │
+│  Clients: claude, pi, omp, vscode, universal, antigravity, antigravity-cli, deepagents, dexto, firebender, goose,   │
+│  sarvam-code, warp, zed                                                                                             │
+│  Also at: /tmp/aa-resources-LiiWVD/evidence-fixture/project/.agents/skills/review                                   │
+│  Source: demo/review                                                                                                │
+│                                                                                                                     │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  review (Project)
+│  ● Back
+│  ↑/↓ to navigate • Enter: confirm
+└

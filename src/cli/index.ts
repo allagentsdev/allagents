@@ -10,6 +10,7 @@ import {
 import { pluginCmd } from './commands/plugin.js';
 import { skillsCmd } from './commands/plugin-skills.js';
 import { profileCmd } from './commands/profile.js';
+import { resourceCmd } from './commands/resource.js';
 import { selfCmd } from './commands/self.js';
 import {
   initCmd,
@@ -47,6 +48,7 @@ const app = conciseSubcommands({
     self: selfCmd,
     skill: skillsCmd,
     profile: profileCmd,
+    resource: resourceCmd,
   },
 });
 

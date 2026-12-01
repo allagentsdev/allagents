@@ -17,12 +17,15 @@ export async function ensureConfigGitignore(workspacePath: string): Promise<void
     existing = await readFile(gitignorePath, 'utf-8');
   }
 
-  const missing = GITIGNORE_ENTRIES.filter((entry) => !existing.split('\n').includes(entry));
-  if (missing.length === 0) return;
+  const content = configGitignoreContent(existing);
+  if (content !== existing) await writeFile(gitignorePath, content, 'utf-8');
+}
 
-  const content = existing
+export function configGitignoreContent(existing: string): string {
+  const missing = GITIGNORE_ENTRIES.filter((entry) => !existing.split('\n').includes(entry));
+  if (missing.length === 0) return existing;
+
+  return existing
     ? `${existing.trimEnd()}\n${missing.join('\n')}\n`
     : `${missing.join('\n')}\n`;
-
-  await writeFile(gitignorePath, content, 'utf-8');
 }

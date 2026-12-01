@@ -35,6 +35,7 @@ describe('buildMenuOptions', () => {
         expect(values).toContain('workspace');
         expect(values).toContain('plugins');
         expect(values).toContain('skills');
+        expect(values).toContain('resources');
         expect(values).toContain('clients');
         expect(values).toContain('mcp');
         expect(values).toContain('marketplace');

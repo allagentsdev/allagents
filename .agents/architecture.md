@@ -190,3 +190,14 @@ spinner suspension. A missing or declined confirmation leaves the pending import
 unchanged. Complete snapshots retain automatic editor precedence, and unrelated
 plugin edits do not create repository ambiguity. Keep settings import and
 command-wide rollback outside this boundary.
+
+## Resource inventory
+
+Keep tracking status scoped to the discovered destination and resource kind.
+Use the existing ownership records for files and shared settings. A source hint
+from another installer provides provenance only. Preserve that installer's lock
+file. Keep discovery read-only and use resource list for inventory JSON so
+existing skill list consumers retain the plugin-oriented output contract.
+Treat a `skillOnly` declaration as a single SKILL.md directory through install,
+update preflight and sync. Files inside the directory may support the skill.
+Its hooks, commands, and settings must never become separate client resources.

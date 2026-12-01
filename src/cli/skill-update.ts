@@ -405,7 +405,9 @@ async function inventoryDirect(
       `Cached plugin root not found for ${effectiveSource}: ${root}`,
     );
   }
-  const discovered = await discoverSkillEntriesFromPluginRoot(root);
+  const skillOnly = typeof plugin === 'string' ? undefined : plugin.skillOnly;
+  const components = resolvePluginComponents(root, undefined, { skillOnly });
+  const discovered = await discoverSkillEntriesFromPluginRoot(root, [], components);
   const pluginName = parsed.type === 'git' ? getPluginDisplayName(effectiveSource) : getPluginName(root);
   const skills = enabledSkills(
     discovered,
@@ -496,11 +498,12 @@ async function inventoryMarketplace(
   if (!existsSync(root)) {
     throw new Error(`Installed marketplace plugin root not found: ${root}`);
   }
+  const skillOnly = typeof plugin === 'string' ? undefined : plugin.skillOnly;
   const components = resolvePluginComponents(root, manifestPlugin ?? {
     name: spec.plugin,
     description: spec.plugin,
     source: root,
-  });
+  }, { skillOnly });
   const discovered = await discoverSkillEntriesFromPluginRoot(root, [], components);
   const skills = enabledSkills(
     discovered,
@@ -516,6 +519,7 @@ async function inventoryMarketplace(
     configIndex,
     rawSource,
     effectiveSource: rawSource,
+    ...(skillOnly && { skillOnly }),
     pluginName: spec.plugin,
     rootNodeId: rootNode.id,
     rootSubpath:
@@ -774,7 +778,7 @@ async function inspectInstallation(
     };
   }
   const warnings: string[] = [];
-  const components = resolvePluginComponents(root, marketplaceEntry);
+  const components = resolvePluginComponents(root, marketplaceEntry, { skillOnly: installation.skillOnly });
   const discovered = await discoverSkillEntriesFromPluginRoot(root, warnings, components);
   if (warnings.length > 0) {
     return {

@@ -43,6 +43,7 @@ import {
   profileStatusMeta,
 } from './metadata/profile.js';
 import { updateMeta } from './metadata/self.js';
+import { resourceListMeta } from './metadata/resource.js';
 import {
   initMeta,
   pruneMeta,
@@ -111,6 +112,7 @@ const registeredCommands: RegisteredCommand[] = [
   { command: 'plugin skills search', meta: skillsSearchMeta },
   { command: 'plugin skills update', meta: skillsUpdateMeta },
   { command: 'skill list', meta: skillsListMeta },
+  { command: 'resource list', meta: resourceListMeta },
   { command: 'skill add', meta: skillsAddMeta },
   { command: 'skill remove', meta: skillsRemoveMeta },
   { command: 'skill search', meta: skillsSearchMeta },
@@ -131,6 +133,7 @@ const groupDescriptions: Readonly<Record<string, string>> = {
   'plugin marketplace': 'Manage plugin marketplace registrations and contents',
   'plugin skills':
     'Manage skills through the plugin compatibility command path',
+  resource: 'Inspect installed agent resources',
   skill: 'Discover, install, configure, and update skills',
   self: 'Manage the installed AllAgents CLI',
   profile: 'Manage declared and installed global agent profiles',

@@ -126,6 +126,12 @@ AllAgents rejects those declarations before installation or update; set
 `install: file` on the plugin to use filters. The interactive Plugins and Skills
 menus also omit individual skill controls for native plugins.
 
+When you reinstall an untracked skill, AllAgents records `skillOnly: true` on
+its file-install declaration. The source points to the directory containing
+`SKILL.md`. Future updates copy that skill and its supporting files. Commands,
+agents, hooks, MCP servers and instructions added to the source stay out of
+the client's corresponding configuration.
+
 Per-plugin `mcpServers.exclude` names servers in the plugin's `.mcp.json`.
 Omitting it enables all plugin servers; an empty `exclude` list also enables
 all. It filters only AllAgents-managed MCP entries for file-installed clients.

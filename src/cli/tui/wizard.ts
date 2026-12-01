@@ -16,6 +16,7 @@ import { getUpdateNotice } from '../update-check.js';
 import { runManageClients } from './actions/clients.js';
 import { runMcpServers } from './actions/mcp.js';
 import { runBrowseMarketplaces, runPlugins } from './actions/plugins.js';
+import { runResources } from './actions/resources.js';
 import { runSkills } from './actions/skills.js';
 import { runStatus } from './actions/status.js';
 import { runSync } from './actions/sync.js';
@@ -24,6 +25,7 @@ export type MenuAction =
   | 'workspace'
   | 'sync'
   | 'plugins'
+  | 'resources'
   | 'skills'
   | 'clients'
   | 'mcp'
@@ -45,6 +47,7 @@ export function buildMenuOptions(context: TuiContext) {
   options.push({ label: 'Workspace', value: 'workspace' });
   options.push({ label: 'Plugins', value: 'plugins' });
   options.push({ label: 'Skills', value: 'skills' });
+  options.push({ label: 'Resources', value: 'resources', hint: 'skills, hooks and instructions' });
   options.push({ label: 'Clients', value: 'clients' });
   options.push({ label: 'MCP Servers', value: 'mcp' });
   options.push({ label: 'Marketplaces', value: 'marketplace' });
@@ -141,6 +144,9 @@ export async function runWizard(): Promise<void> {
         break;
       case 'plugins':
         await runPlugins(context, cache);
+        break;
+      case 'resources':
+        await runResources(context, cache);
         break;
       case 'skills':
         await runSkills(context, cache);

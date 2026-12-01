@@ -518,9 +518,23 @@ the current plugin or standalone skill source replaces the message on its
 existing spinner. After the spinner ends, the existing **Update Results** note
 shows the final counts.
 
+### resource list
+
+Inspect skills, hooks and instructions on disk. Run `allagents resource list` in the project directory, use `--scope user` for your home directory, or select a profile with `--profile <name>`. The command can inspect a project before it has an AllAgents workspace.
+
+```bash
+allagents resource list
+allagents --json resource list --scope user
+allagents --json=name,path,trackingStatus resource list --profile engineer
+```
+
+An `untracked` resource is visible to a client and has no matching AllAgents ownership record. The list includes its kind, clients and location. Client aliases that resolve to one resource share a row. Independent copies with the same name have separate rows.
+
+In the interactive menu, open **Resources**, choose the destination, then select a resource to inspect. For an eligible untracked skill, choose **Reinstall with AllAgents** and review the source, affected paths and file differences before confirming. Project and user reinstalls save a file-mode declaration with `skillOnly: true`. Subsequent updates sync the selected skill directory and preserve sibling client resources. A foreign installer keeps its lock entry. Hooks, instructions, and profile resources support inspection.
+
 ### skill list
 
-List all skills from installed plugins with their enabled/disabled status.
+List skills from installed plugins with their enabled/disabled status. In a terminal the list also shows discovered untracked skills. Use `resource list --json` for a machine-readable inventory.
 
 | Flag | Description |
 |------|-------------|

@@ -1,0 +1,20 @@
+┌  allagents v1.28.0
+│
+◇  Workspace ─────────────╮
+│                         │
+│  No workspace detected  │
+│  User plugins: 0        │
+│  Marketplaces: 0        │
+│                         │
+├─────────────────────────╯
+│
+◆  What would you like to do?
+│  ○ Workspace
+│  ○ Plugins
+│  ● Skills
+│  ○ Clients
+│  ○ MCP Servers
+│  ○ Marketplaces
+│  ○ Exit
+│  ↑/↓ to navigate • Enter: confirm
+└

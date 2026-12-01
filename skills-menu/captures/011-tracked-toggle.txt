@@ -1,0 +1,28 @@
+│                                                                                                  │
+│  Source: https://github.com/demo/review.git#subdir=skills%2Freview                               │
+│  Scope: Project                                                                                  │
+│  Destination: /tmp/aa-skills-2XEDeF/project/.agents/skills/review                                │
+│  Destination: /tmp/aa-skills-2XEDeF/project/.claude/skills/review                                │
+│                                                                                                  │
+│  Replace SKILL.md                                                                                │
+│  Add checklist.md                                                                                │
+│  Remove notes.md                                                                                 │
+│  Replace link /tmp/aa-skills-2XEDeF/project/.agents/skills/review → ../../../outside/review      │
+│  Replace link /tmp/aa-skills-2XEDeF/project/.claude/skills/review → ../../.agents/skills/review  │
+│                                                                                                  │
+│  The existing installer keeps its lock entry.                                                    │
+│                                                                                                  │
+├──────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Reinstall review with AllAgents?
+│  Yes
+│
+◇  Reinstalled review with AllAgents
+│
+◇  Skills
+│  Toggle installed skills
+│
+◆  Toggle skills (selected = enabled)
+│  ◼ review (review · project)
+│  ↑/↓ to navigate • Space: select • Enter: confirm
+└

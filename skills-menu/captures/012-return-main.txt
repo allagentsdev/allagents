@@ -1,0 +1,29 @@
+◇  Skills
+│  review · untracked
+│
+◇  review ────────────────────────────────────────────────────╮
+│                                                             │
+│  Project · skill · untracked                                │
+│  Path: /tmp/aa-skills-2XEDeF/project/.cursor/skills/review  │
+│  Clients: cursor                                            │
+│                                                             │
+├─────────────────────────────────────────────────────────────╯
+│
+◇  review (Project)
+│  Back
+│
+◇  Skills
+│  Back
+│
+●  Workspace: 1 project, 0 user, 0 marketplaces
+│
+◆  What would you like to do?
+│  ● Workspace
+│  ○ Plugins
+│  ○ Skills
+│  ○ Clients
+│  ○ MCP Servers
+│  ○ Marketplaces
+│  ○ Exit
+│  ↑/↓ to navigate • Enter: confirm
+└

@@ -1,0 +1,8 @@
+$ allagents resource list --scope project
+team.json  hook  untracked  project  copilot  /tmp/aa-skills-2XEDeF/project/.github/hooks/team.json
+AGENTS.md  instruction  untracked  project  claude, copilot, codex, pi, omp, cursor, opencode, gemini, factory
+, ampcode, vscode, openclaw, windsurf, cline, continue, roo, kilo, trae, augment, zencoder, junie, openhands,
+kiro, replit, kimi, universal  /tmp/aa-skills-2XEDeF/project/AGENTS.md
+review  skill  tracked  project  claude, pi, omp, vscode, universal, antigravity, antigravity-cli, deepagents,
+ dexto, firebender, goose, sarvam-code, warp, zed  /tmp/aa-skills-2XEDeF/project/.claude/skills/review
+review  skill  untracked  project  cursor  /tmp/aa-skills-2XEDeF/project/.cursor/skills/review

@@ -1,0 +1,7 @@
+project/AGENTS.md: OK
+project/.github/hooks/team.json: OK
+project/.cursor/skills/review/SKILL.md: OK
+project/skills-lock.json: OK
+project/.claude/commands/verify.md: OK
+outside/review/SKILL.md: OK
+outside/review/notes.md: OK

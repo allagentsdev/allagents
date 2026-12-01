@@ -1,0 +1,30 @@
+│  review · untracked
+│
+◇  review ─────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                  │
+│  Project · skill · untracked                                                                     │
+│  Path: /tmp/aa-skills-2XEDeF/project/.claude/skills/review                                       │
+│  Clients: claude, pi, omp, vscode, universal, antigravity, antigravity-cli, deepagents, dexto,   │
+│  firebender, goose, sarvam-code, warp, zed                                                       │
+│  Also at: /tmp/aa-skills-2XEDeF/project/.agents/skills/review                                    │
+│  Source: demo/review                                                                             │
+│                                                                                                  │
+├──────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  review (Project)
+│  Reinstall with AllAgents
+│
+◇  Source for review (Project)
+│  ./missing-skill
+│
+◇  Reinstall stopped
+│
+■  Source path does not exist. Choose another source.
+│
+◇  review (Project)
+│  Reinstall with AllAgents
+│
+◇  Source for review (Project)
+│  demo/review
+│
+◒  Preparing reinstall preview

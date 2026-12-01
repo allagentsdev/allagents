@@ -1,4 +1,8 @@
-# Untracked resources in the AllAgents TUI
+# Untracked skill verification
+
+The current [Skills menu recording and verification report](./skills-menu/README.md) covers feature commit `97d8b48`.
+
+## Earlier Resources menu recording
 
 [Play or download the MP4](./untracked-resources.mp4). This 48-second recording follows the built CLI from the main menu through project inventory, hook and instruction details, skill selection, source correction, cancellation, confirmed reinstall, and the refreshed inventory.
 

@@ -1,0 +1,21 @@
+┌  allagents v1.28.0
+│
+◇  Workspace ─────────────╮
+│                         │
+│  No workspace detected  │
+│  User plugins: 0        │
+│  Marketplaces: 0        │
+│                         │
+├─────────────────────────╯
+│
+◇  What would you like to do?
+│  Skills
+│
+◆  Skills
+│  ● review · untracked (project · /tmp/aa-skills-2XEDeF/project/.claude/skills/review)
+│  ○ review · untracked
+│  ○ Browse marketplace skills...
+│  ○ Search online...
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

@@ -12,7 +12,7 @@ Keep discovery and identity specific to each resource kind. A skill comprises a 
 
 ## 2. Expose it through the CLI and TUI
 
-Use the inventory in the installed-resource view. Label externally discovered rows `untracked` and show kind, location and scope in details. Keep skill list focused on skills. Offer the broader inventory through the TUI and a proposed `allagents resource list` command with structured JSON, leaving existing JSON and redirected-output contracts intact. Enumerating resources must leave workspace, sync state and client files untouched.
+Show untracked skills directly in the existing Skills menu. A user can select one there to inspect its scope, client paths and reinstall action. Use the same discovery logic for hooks, instructions and profile resources in `allagents resource list`. Preserve existing skill list JSON and redirected-output contracts. Enumerating resources must leave workspace, sync state and client files untouched.
 
 ## 3. Reinstall an explicitly selected skill
 

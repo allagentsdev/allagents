@@ -19,7 +19,10 @@ import {
 } from '../../../core/marketplace.js';
 import { searchSkills, qualifiedName, type SkillSearchItem } from '../../../core/skill-search.js';
 import { getHomeDir } from '../../../constants.js';
-import type { TuiContext } from '../context.js';
+import { getTuiContext, type TuiContext } from '../context.js';
+import { listResources, type InventoryResource } from '../../../core/resource-inventory.js';
+import { terminalSafe } from '../../terminal-output.js';
+import { inspectUntrackedSkill } from './untracked-skills.js';
 import type { TuiCache } from '../cache.js';
 import { installSelectedPlugin, runBrowsePluginSkills } from './plugins.js';
 import { removeInstalledSkill } from '../../skill-removal.js';
@@ -41,7 +44,7 @@ async function loadAllSkills(context: TuiContext): Promise<ScopedSkill[]> {
   const skills: ScopedSkill[] = [];
 
   const nativeUserPlugins = await getNativePluginSources(getHomeDir(), 'user');
-  const userSkills = await getAllSkillsFromPlugins(getHomeDir());
+  const userSkills = await getAllSkillsFromPlugins(getHomeDir(), { readOnly: true });
   const userKeys = new Set<string>();
 
   for (const s of userSkills) {
@@ -58,7 +61,7 @@ async function loadAllSkills(context: TuiContext): Promise<ScopedSkill[]> {
 
   // Project-scope skills (only if workspace exists and isn't the user config)
   if (context.workspacePath && !isUserConfigPath(context.workspacePath)) {
-    const projectSkills = await getAllSkillsFromPlugins(context.workspacePath);
+    const projectSkills = await getAllSkillsFromPlugins(context.workspacePath, { readOnly: true });
     const nativeProjectPlugins = await getNativePluginSources(context.workspacePath, 'project');
     for (const s of projectSkills) {
       const skillKey = `${s.pluginName}:${s.name}`;
@@ -128,34 +131,52 @@ async function loadMarketplaceSkills(cache?: TuiCache): Promise<MarketplaceSkill
   return previews;
 }
 
-/**
- * Skills — lets user toggle which skills are enabled/disabled via multiselect.
- * When no skills are installed, shows marketplace skills for discovery.
- */
+async function untrackedSkills(projectRoot: string): Promise<InventoryResource[]> {
+  const scopes = isUserConfigPath(projectRoot) ? ['user'] as const : ['project', 'user'] as const;
+  const results = await Promise.all(scopes.map(async (scope) => {
+    const root = scope === 'project' ? projectRoot : getHomeDir();
+    try {
+      const resources = await listResources({ scope, root, resourceKind: 'skill' });
+      return resources.filter((item) => item.trackingStatus === 'untracked');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      p.log.warn(`Could not inspect ${scope} skills: ${terminalSafe(message)}`);
+      return [];
+    }
+  }));
+  return results.flat();
+}
+
 export async function runSkills(context: TuiContext, cache?: TuiCache): Promise<void> {
   try {
-    const skills = await loadAllSkills(context);
-
-    if (skills.length === 0) {
-      // No skills installed — show marketplace skills for discovery
-      await runBrowseMarketplaceSkills(context, cache);
-      return;
-    }
-
-    // Skills exist — show toggle + browse + search options
+    const projectRoot = context.workspacePath ?? process.cwd();
     while (true) {
-      const action = await select({
+      const [skills, untracked] = await Promise.all([loadAllSkills(context), untrackedSkills(projectRoot)]);
+      if (skills.length === 0 && untracked.length === 0) {
+        await runBrowseMarketplaceSkills(context, cache);
+        return;
+      }
+      const action = await select<string | number>({
         message: 'Skills',
         options: [
-          { label: 'Toggle installed skills', value: 'toggle' as const },
-          { label: 'Browse marketplace skills...', value: 'browse' as const },
-          { label: 'Search online...', value: 'search' as const },
-          { label: 'Back', value: 'back' as const },
+          ...untracked.map((skill, index) => ({
+            label: `${terminalSafe(skill.name)} · untracked`,
+            value: index,
+            hint: `${skill.scope} · ${terminalSafe(skill.path)}`,
+          })),
+          ...(skills.length ? [{ label: 'Toggle installed skills', value: 'toggle' }] : []),
+          { label: 'Browse marketplace skills...', value: 'browse' },
+          { label: 'Search online...', value: 'search' },
+          { label: 'Back', value: 'back' },
         ],
       });
-
-      if (p.isCancel(action) || action === 'back') {
-        return;
+      if (p.isCancel(action) || action === 'back') return;
+      if (typeof action === 'number') {
+        const skill = untracked[action];
+        if (skill && await inspectUntrackedSkill(skill.scope === 'project' ? projectRoot : getHomeDir(), skill, cache)) {
+          context = await getTuiContext(projectRoot, cache);
+        }
+        continue;
       }
 
       if (action === 'browse') {
@@ -169,7 +190,7 @@ export async function runSkills(context: TuiContext, cache?: TuiCache): Promise<
       }
 
       // Toggle skills
-      await runToggleSkills(skills, context, cache);
+      if (action === 'toggle') await runToggleSkills(skills, context, cache);
       return;
     }
   } catch (error) {

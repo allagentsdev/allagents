@@ -20,39 +20,48 @@ mock.module('@clack/prompts', () => ({
   },
   isCancel: (value: unknown) => value === cancelled,
   text: async () => cancelled,
-  note: () => {},
-  log: { error: (error: string) => errors.push(error) },
+  note: (message: string, title: string) => {
+    if (title === 'Error') errors.push(message);
+  },
+  log: { warn: (error: string) => errors.push(error), error: (error: string) => errors.push(error) },
 }));
-const { runResources } = await import('../../../src/cli/tui/actions/resources.js');
+const { runSkills } = await import('../../../src/cli/tui/actions/skills.js');
 
 test('Back and Ctrl+C preserve the selected scope and cancel before writes', async () => {
   const fixture = await mkdtemp(join(tmpdir(), 'allagents-tui-resources-'));
   const home = join(fixture, 'home');
   const project = join(fixture, 'project');
   const originalHome = process.env.ALLAGENTS_TEST_HOME;
+  const originalCwd = process.cwd();
   try {
     process.env.ALLAGENTS_TEST_HOME = home;
     await mkdir(home);
     const skill = join(project, '.agents', 'skills', 'sample');
     await mkdir(skill, { recursive: true });
+    const userSkill = join(home, '.agents/skills/home-skill');
+    await mkdir(userSkill, { recursive: true });
+    await writeFile(join(userSkill, 'SKILL.md'), 'User skill');
     const instructions = '# Project instructions\n';
     const skillContents = '---\nname: sample\ndescription: fixture\n---\n';
     await writeFile(join(project, 'AGENTS.md'), instructions);
     await writeFile(join(skill, 'SKILL.md'), skillContents);
-    choices.push('Project', 'AGENTS.md · untracked', 'Back', 'sample · untracked',
-      'Reinstall with AllAgents', cancelled, cancelled, cancelled);
-    await runResources({
-      hasWorkspace: false, workspacePath: project, hasUserConfig: false,
+    process.chdir(project);
+    choices.push('home-skill · untracked', 'Back', 'sample · untracked',
+      'Reinstall with AllAgents', cancelled, cancelled);
+    await runSkills({
+      hasWorkspace: false, workspacePath: null, hasUserConfig: false,
       projectPluginCount: 0, userPluginCount: 0, needsSync: false, marketplaceCount: 0,
     });
     expect(errors).toEqual([]);
     expect(choices).toEqual([]);
-    expect(menus[2]).toEqual(['Back']);
-    expect(menus[4]).toEqual(['Reinstall with AllAgents', 'Back']);
-    expect(prompts.slice(-3)).toEqual(['sample (Project)', 'Project resources', 'Resource scope']);
+    expect(menus[0]).toEqual(['sample · untracked', 'home-skill · untracked', 'Browse marketplace skills...', 'Search online...', 'Back']);
+    expect(prompts[1]).toEqual('home-skill (User)');
+    expect(menus[1]).toEqual(['Reinstall with AllAgents', 'Back']);
+    expect(prompts.slice(-3)).toEqual(['sample (Project)', 'sample (Project)', 'Skills']);
     expect(await readFile(join(project, 'AGENTS.md'), 'utf8')).toBe(instructions);
     expect(await readFile(join(skill, 'SKILL.md'), 'utf8')).toBe(skillContents);
   } finally {
+    process.chdir(originalCwd);
     if (originalHome === undefined) delete process.env.ALLAGENTS_TEST_HOME;
     else process.env.ALLAGENTS_TEST_HOME = originalHome;
     await rm(fixture, { recursive: true, force: true });

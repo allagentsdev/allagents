@@ -16,7 +16,7 @@ Show untracked skills directly in the existing Skills menu. A user can select on
 
 ## 3. Reinstall an explicitly selected skill
 
-Offer **Reinstall with AllAgents** on an untracked skill. Prefill a source when a foreign lock entry identifies it, otherwise ask the user to choose one. Resolve the exact skill and preview the source, target scope, affected client paths and full directory differences, including local-only files. Explain when another installer still records the skill. Preserve its lock file.
+Offer **Reinstall** on an untracked skill. Prefill a source when a foreign lock entry identifies it, otherwise ask the user to choose one. Resolve the exact skill and preview the source, target scope, affected client paths and full directory differences, including local-only files. Explain when another installer still records the skill. Preserve its lock file.
 
 Use the [skill add workflow](../../src/cli/commands/plugin-skills.ts) after explicit confirmation. Recheck the destination before committing changes. For a shared or externally owned symlink target, show which link would change and preserve the external target. If the install path cannot do this safely, report the conflict and leave the skill in place. On cancellation or failure preserve the previous content and tracking state. A successful reinstall should appear once as tracked and participate in normal updates.
 

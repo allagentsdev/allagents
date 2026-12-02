@@ -530,7 +530,7 @@ allagents --json=name,path,trackingStatus resource list --profile engineer
 
 An `untracked` resource is visible to a client and has no matching AllAgents ownership record. The list includes its kind, clients and location. Client aliases that resolve to one resource share a row. Independent copies with the same name have separate rows.
 
-In the interactive menu, open **Skills** and select a skill labeled **untracked**. Its details show the scope and client paths. Choose **Reinstall with AllAgents** to review the source, affected paths and file differences before confirming. Project and user reinstalls save a file-mode declaration with `skillOnly: true`. Subsequent updates sync the selected skill directory and preserve sibling client resources. A foreign installer keeps its lock entry. Use `allagents resource list` to inspect hooks, instructions, and profile resources.
+In the interactive menu, open **Skills** and select a skill labeled **untracked**. Its details show the scope and client paths. Choose **Reinstall** to review the source, affected paths and file differences before confirming. Project and user reinstalls save a file-mode declaration with `skillOnly: true`. Subsequent updates sync the selected skill directory and preserve sibling client resources. A foreign installer keeps its lock entry. Use `allagents resource list` to inspect hooks, instructions, and profile resources.
 
 ### skill list
 

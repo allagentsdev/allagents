@@ -52,13 +52,13 @@ async function reinstall(
       lines.push('', 'The existing installer keeps its lock entry.');
     p.note(lines.join('\n'), 'Reinstall preview');
     const confirmed = await p.confirm({
-      message: `Reinstall ${terminalSafe(resource.name)} with AllAgents?`,
+      message: `Reinstall ${terminalSafe(resource.name)}?`,
       initialValue: false,
     });
     if (p.isCancel(confirmed) || !confirmed) return false;
     progress.start('Reinstalling skill');
     await applyResourceReinstall(preview);
-    progress.stop(`Reinstalled ${terminalSafe(resource.name)} with AllAgents`);
+    progress.stop(`Reinstalled ${terminalSafe(resource.name)}`);
     cache?.invalidate();
     return true;
   } catch (error) {
@@ -89,7 +89,7 @@ export async function inspectUntrackedSkill(
     const action = await p.select({
       message: `${name} (${scopeLabel})`,
       options: [
-        { value: 'reinstall', label: 'Reinstall with AllAgents' },
+        { value: 'reinstall', label: 'Reinstall' },
         { value: 'back', label: 'Back' },
       ],
     });

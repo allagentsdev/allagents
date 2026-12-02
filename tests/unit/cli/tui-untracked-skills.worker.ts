@@ -47,7 +47,7 @@ test('Back and Ctrl+C preserve the selected scope and cancel before writes', asy
     await writeFile(join(skill, 'SKILL.md'), skillContents);
     process.chdir(project);
     choices.push('home-skill · untracked', 'Back', 'sample · untracked',
-      'Reinstall with AllAgents', cancelled, cancelled);
+      'Reinstall', cancelled, cancelled);
     await runSkills({
       hasWorkspace: false, workspacePath: null, hasUserConfig: false,
       projectPluginCount: 0, userPluginCount: 0, needsSync: false, marketplaceCount: 0,
@@ -56,7 +56,7 @@ test('Back and Ctrl+C preserve the selected scope and cancel before writes', asy
     expect(choices).toEqual([]);
     expect(menus[0]).toEqual(['sample · untracked', 'home-skill · untracked', 'Browse marketplace skills...', 'Search online...', 'Back']);
     expect(prompts[1]).toEqual('home-skill (User)');
-    expect(menus[1]).toEqual(['Reinstall with AllAgents', 'Back']);
+    expect(menus[1]).toEqual(['Reinstall', 'Back']);
     expect(prompts.slice(-3)).toEqual(['sample (Project)', 'sample (Project)', 'Skills']);
     expect(await readFile(join(project, 'AGENTS.md'), 'utf8')).toBe(instructions);
     expect(await readFile(join(skill, 'SKILL.md'), 'utf8')).toBe(skillContents);

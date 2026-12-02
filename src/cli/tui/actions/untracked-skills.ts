@@ -16,12 +16,12 @@ async function reinstall(
 ): Promise<boolean> {
   const scopeLabel = resource.scope === 'project' ? 'Project' : 'User';
   const source = await p.text({
-    message: `Source for ${terminalSafe(resource.name)} (${scopeLabel})`,
+    message: `Repository or local path for ${terminalSafe(resource.name)} (${scopeLabel})`,
     ...(resource.source && resource.source === terminalSafe(resource.source)
       ? { initialValue: resource.source }
       : {}),
-    placeholder: 'Plugin source or local path',
-    validate: (value) => (value?.trim() ? undefined : 'Enter a source'),
+    placeholder: 'owner/repo, Git URL, or ./local-folder',
+    validate: (value) => (value?.trim() ? undefined : 'Enter owner/repo, a Git URL, or a local path'),
   });
   if (p.isCancel(source)) return false;
 

@@ -1,0 +1,175 @@
+[
+  {
+    "resourceKind": "hook",
+    "scope": "project",
+    "name": "team.json",
+    "path": "/tmp/aa-manual-GFNd/project/.github/hooks/team.json",
+    "aliases": [
+      {
+        "client": "copilot",
+        "path": "/tmp/aa-manual-GFNd/project/.github/hooks/team.json"
+      }
+    ],
+    "clients": [
+      "copilot"
+    ],
+    "trackingStatus": "untracked"
+  },
+  {
+    "resourceKind": "instruction",
+    "scope": "project",
+    "name": "AGENTS.md",
+    "path": "/tmp/aa-manual-GFNd/project/AGENTS.md",
+    "aliases": [
+      {
+        "client": "claude",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "copilot",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "codex",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "pi",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "omp",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "cursor",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "opencode",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "gemini",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "factory",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "ampcode",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "vscode",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "openclaw",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "windsurf",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "cline",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "continue",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "roo",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "kilo",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "trae",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "augment",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "zencoder",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "junie",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "openhands",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "kiro",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "replit",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "kimi",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      },
+      {
+        "client": "universal",
+        "path": "/tmp/aa-manual-GFNd/project/AGENTS.md"
+      }
+    ],
+    "clients": [
+      "claude",
+      "copilot",
+      "codex",
+      "pi",
+      "omp",
+      "cursor",
+      "opencode",
+      "gemini",
+      "factory",
+      "ampcode",
+      "vscode",
+      "openclaw",
+      "windsurf",
+      "cline",
+      "continue",
+      "roo",
+      "kilo",
+      "trae",
+      "augment",
+      "zencoder",
+      "junie",
+      "openhands",
+      "kiro",
+      "replit",
+      "kimi",
+      "universal"
+    ],
+    "trackingStatus": "untracked"
+  },
+  {
+    "resourceKind": "skill",
+    "scope": "project",
+    "name": "review",
+    "path": "/tmp/aa-manual-GFNd/project/.claude/skills/review",
+    "aliases": [
+      {
+        "client": "claude",
+        "path": "/tmp/aa-manual-GFNd/project/.claude/skills/review"
+      }
+    ],
+    "clients": [
+      "claude"
+    ],
+    "trackingStatus": "tracked"
+  }
+]

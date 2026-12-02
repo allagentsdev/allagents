@@ -1,0 +1,27 @@
+◇  Skills
+│  review · untracked
+│
+◇  review ──────────────────────────────────────────────────╮
+│                                                           │
+│  Project · skill · untracked                              │
+│  Path: /tmp/aa-manual-GFNd/project/.claude/skills/review  │
+│  Clients: claude                                          │
+│                                                           │
+├───────────────────────────────────────────────────────────╯
+│
+◇  review (Project)
+│  Reinstall
+│
+◇  Source for review (Project)
+│  ./missing-review
+│
+◇  Reinstall stopped
+│
+■  Source path does not exist. Choose another source.
+│
+◇  review (Project)
+│  Reinstall
+│
+◆  Source for review (Project)
+│  demo/review█
+└

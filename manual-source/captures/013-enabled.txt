@@ -1,0 +1,27 @@
+│
+◇  Reinstall preview ─────────────────────────────────────────────────╮
+│                                                                     │
+│  Source: https://github.com/demo/review.git#subdir=skills%2Freview  │
+│  Scope: Project                                                     │
+│  Destination: /tmp/aa-manual-GFNd/project/.claude/skills/review     │
+│                                                                     │
+│  Replace SKILL.md                                                   │
+│  Add checklist.md                                                   │
+│  Remove local.md                                                    │
+│                                                                     │
+├─────────────────────────────────────────────────────────────────────╯
+│
+◇  Reinstall review?
+│  Yes
+│
+
+◒  Reinstalling skill...
+◇  Reinstalled review
+│
+◇  Skills
+│  Toggle installed skills
+│
+◆  Toggle skills (selected = enabled)
+│  ◼ review (review · project)
+│  ↑/↓ to navigate • Space: select • Enter: confirm
+└

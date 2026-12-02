@@ -1,0 +1,25 @@
+│  No workspace detected  │
+│  User plugins: 0        │
+│  Marketplaces: 0        │
+│                         │
+├─────────────────────────╯
+│
+◇  What would you like to do?
+│  Skills
+│
+◇  Skills
+│  review · untracked
+│
+◇  review ──────────────────────────────────────────────────╮
+│                                                           │
+│  Project · skill · untracked                              │
+│  Path: /tmp/aa-source-Gp7F/project/.claude/skills/review  │
+│  Clients: claude                                          │
+│                                                           │
+├───────────────────────────────────────────────────────────╯
+│
+◆  review (Project)
+│  ● Reinstall
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

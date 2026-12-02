@@ -1,6 +1,8 @@
 # Untracked skill verification
 
-The current [manual source recording and verification report](./manual-source/README.md) covers the shortened Reinstall action at feature commit `aed3c5f`. The [earlier Skills menu recording](./skills-menu/README.md) verifies lock-file source suggestions, linked destinations, and update behavior at `97d8b48`.
+The [current repository prompt recording](./repository-prompt/README.md) shows the empty prompt, input examples, validation and preview at `c9ea843`.
+
+The [manual source recording and verification report](./manual-source/README.md) covers the shortened Reinstall action at feature commit `aed3c5f`. The [earlier Skills menu recording](./skills-menu/README.md) verifies lock-file source suggestions, linked destinations, and update behavior at `97d8b48`.
 
 ## Earlier Resources menu recording
 

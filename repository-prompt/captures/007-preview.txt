@@ -1,0 +1,25 @@
+├───────────────────────────────────────────────────────────╯
+│
+◇  review (Project)
+│  Reinstall
+│
+◇  Repository or local path for review (Project)
+│  demo/review
+│
+◒  Preparing reinstall preview...
+◇  Reinstall preview ready
+│
+◇  Reinstall preview ─────────────────────────────────────────────────╮
+│                                                                     │
+│  Source: https://github.com/demo/review.git#subdir=skills%2Freview  │
+│  Scope: Project                                                     │
+│  Destination: /tmp/aa-source-Gp7F/project/.claude/skills/review     │
+│                                                                     │
+│  Replace SKILL.md                                                   │
+│  Add checklist.md                                                   │
+│                                                                     │
+├─────────────────────────────────────────────────────────────────────╯
+│
+◆  Reinstall review?
+│  ○ Yes / ● No
+└

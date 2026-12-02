@@ -1,0 +1,25 @@
+│  User plugins: 0        │
+│  Marketplaces: 0        │
+│                         │
+├─────────────────────────╯
+│
+◇  What would you like to do?
+│  Skills
+│
+◇  Skills
+│  review · untracked
+│
+◇  review ──────────────────────────────────────────────────╮
+│                                                           │
+│  Project · skill · untracked                              │
+│  Path: /tmp/aa-source-Gp7F/project/.claude/skills/review  │
+│  Clients: claude                                          │
+│                                                           │
+├───────────────────────────────────────────────────────────╯
+│
+◇  review (Project)
+│  Reinstall
+│
+▲  Repository or local path for review (Project)
+│  owner/repo, Git URL, or ./local-folder
+└  Enter owner/repo, a Git URL, or a local path

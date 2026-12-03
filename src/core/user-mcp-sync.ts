@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { getHomeDir } from '../constants.js';
 import type { SyncState } from '../models/sync-state.js';
 import { mcpClientIdsForScope } from '../models/client-mapping.js';
@@ -55,7 +56,7 @@ export async function syncUserMcpAdapters({
   const warnings: string[] = [];
   const mcpResults: Partial<Record<McpScope, McpMergeResult>> = {};
   const trackedServers: Partial<Record<McpScope, string[]>> = {};
-  let collectWarningsEmitted = false;
+  const collectionWarnings = new Set<string>();
 
   function getServersForClient(client: ClientType): Map<string, unknown> {
     const { servers, warnings: collectWarnings } = collectMcpServers(
@@ -63,10 +64,7 @@ export async function syncUserMcpAdapters({
       config.mcpServers,
       client,
     );
-    if (!collectWarningsEmitted) {
-      warnings.push(...collectWarnings);
-      collectWarningsEmitted = true;
-    }
+    for (const warning of collectWarnings) collectionWarnings.add(warning);
     return applyMcpProxy(servers, client, config.mcpProxy);
   }
   const serversByClient = new Map<ClientType, Map<string, unknown>>();
@@ -81,7 +79,7 @@ export async function syncUserMcpAdapters({
     warnings.push(warning);
     for (const client of syncClients) {
       if (!USER_MCP_CLIENTS.has(client)) continue;
-      const scope = client as McpScope;
+      const scope = (client === 'vscode' ? 'copilot' : client) as McpScope;
       const tracked = getPreviouslySyncedMcpServers(previousState, scope);
       mcpResults[scope] = {
         added: 0, skipped: 0, overwritten: 0, removed: 0,
@@ -92,6 +90,8 @@ export async function syncUserMcpAdapters({
     }
     return { mcpResults, warnings, trackedServers, complete: false };
   }
+
+  warnings.push(...collectionWarnings);
 
   if (syncClients.includes('codex')) {
     const result = await syncCodexMcpServers(validPlugins, {
@@ -115,13 +115,23 @@ export async function syncUserMcpAdapters({
     trackedServers.claude = result.trackedServers;
   }
 
-  if (syncClients.includes('copilot')) {
+  if (serversByClient.has('copilot') || serversByClient.has('vscode')) {
+    // Both clients read the same user file. Keep the explicit Copilot definition
+    // on a name conflict so enabling VS Code preserves the existing destination.
+    const sharedServers = new Map(serversByClient.get('copilot'));
+    for (const [name, server] of serversByClient.get('vscode') ?? []) {
+      if (!sharedServers.has(name)) {
+        sharedServers.set(name, server);
+      } else if (!isDeepStrictEqual(sharedServers.get(name), server)) {
+        warnings.push(`MCP server '${name}' has different vscode and copilot definitions; using the copilot definition in their shared user configuration`);
+      }
+    }
     const result = syncClaudeMcpConfig(validPlugins, {
       dryRun,
       force,
       configPath: getCopilotMcpConfigPath(),
       trackedServers: getPreviouslySyncedMcpServers(previousState, 'copilot'),
-      serverOverrides: serversByClient.get('copilot')!,
+      serverOverrides: sharedServers,
     });
     warnings.push(...result.warnings);
     mcpResults.copilot = result;
@@ -144,11 +154,7 @@ export async function syncUserMcpAdapters({
   if (allServers.size > 0) {
     for (const client of syncClients) {
       if (!USER_MCP_CLIENTS.has(client)) {
-        warnings.push(
-          client === 'vscode'
-            ? 'MCP servers not synced for vscode (not supported at user scope); configure the copilot client for ~/.copilot/mcp-config.json instead'
-            : `MCP servers not synced for ${client} (not supported at user scope)`,
-        );
+        warnings.push(`MCP servers not synced for ${client} (not supported at user scope)`);
       }
     }
   }

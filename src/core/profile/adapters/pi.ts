@@ -28,7 +28,7 @@ const CAPABILITIES = Object.freeze({
   nativeInstall: true,
   fileInstall: true,
   launchers: true,
-  skillFilters: false,
+  skillFilters: true,
   mcp: true,
   settings: false,
   status: true,

@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { ClientType } from '../../models/workspace-config.js';
 import {
   ProfileStateSchema,
+  ProfileResourceRelationshipSchema,
   type ProfileOperation,
   type ProfileResourceRelationship,
   type ProfileState,
@@ -212,8 +213,31 @@ export async function checkpointProfileResource(
   resource: ProfileResourceRelationship,
   options: ProfileResourceCheckpointOptions = {},
 ): Promise<ProfileState> {
-  const validState = sanitizeProfileState(state);
-  const validResource = sanitizeRelationship(resource);
+  return saveProfileState(profileRoot, updatedCheckpoint(state, resource, options));
+}
+
+// The manager holds the workspace lock and has validated the initial snapshot.
+// Only the changed relationship and the header need validation at each step.
+export async function checkpointLockedProfileResource(
+  profileRoot: string,
+  state: ProfileState,
+  resource: ProfileResourceRelationship,
+  options: ProfileResourceCheckpointOptions,
+): Promise<ProfileState> {
+  const next = updatedCheckpoint(state, resource, options);
+  await writeStateAtomically(profileRoot, getProfileStatePath(profileRoot), next);
+  return next;
+}
+
+function updatedCheckpoint(
+  validState: ProfileState,
+  resource: ProfileResourceRelationship,
+  options: ProfileResourceCheckpointOptions,
+): ProfileState {
+  const validResource = ProfileResourceRelationshipSchema.parse(sanitizeRelationship(resource));
+  if (!validState.clients.includes(validResource.client)) {
+    throw new Error('resource client must be included in profile state clients');
+  }
   const resources = [...validState.resources];
   const existingIndex = resources.findIndex((entry) => entry.key === validResource.key);
   if (existingIndex === -1) resources.push(validResource);
@@ -241,13 +265,14 @@ export async function checkpointProfileResource(
       completedAt: options.operation.completedAt,
     }),
   };
-  return saveProfileState(profileRoot, {
+  const header = ProfileStateSchema.parse({
     ...validState,
     status,
     clientStatuses,
     operation,
-    resources,
+    resources: [],
   });
+  return { ...header, resources };
 }
 
 function canonicalJson(value: unknown): string {

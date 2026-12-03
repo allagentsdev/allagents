@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -167,6 +167,19 @@ describe('native/codex', () => {
       status: 'disabled',
       resource: { resolvedIdentity: 'disabled@tools' },
     });
+  });
+
+  test('reports an unregistered checkout before adding a Git marketplace', async () => {
+    const context = await fixture();
+    await mkdir(join(context.root, '.tmp', 'marketplaces', 'tools'), { recursive: true });
+    const client = new CodexNativeClient({
+      execute: async () => success('{"marketplaces":[]}'),
+    });
+    const inspect = (source: string) =>
+      client.inspectMarketplaceRegistration('tools', context, source);
+    expect(await inspect('owner/tools')).toMatchObject({ success: false, present: false });
+    // Codex registers a local directory in place, independent of the Git checkout.
+    expect(await inspect(join(context.root, 'local'))).toEqual({ success: true, present: false });
   });
 
   test('registers a missing marketplace before installing its exact plugin', async () => {

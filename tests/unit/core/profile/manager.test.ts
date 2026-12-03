@@ -705,6 +705,22 @@ describe('profile lifecycle manager', () => {
     expect(pi.runtimeChecks).toBe(2);
   });
 
+  it('installs only selected skills into the inherited Pi file target', async () => {
+    const test = await fixture();
+    const local = await pluginFixture(test.workspaceDirectory);
+    const excluded = join(local, 'skills', 'other');
+    await mkdir(excluded);
+    await writeFile(join(excluded, 'SKILL.md'), '# Other');
+    await writeWorkspace(test.userConfigPath, {
+      work: { clients: [{ name: 'pi' }], plugins: [{ source: local, skills: ['demo'] }] },
+    });
+    const plan = await planProfileOperation('work', 'install', test.options);
+    expect((await applyProfilePlan(plan, test.options)).success).toBe(true);
+    const skills = join(test.home, '.allagents', 'profiles', 'work', 'clients', 'pi', 'agent', 'skills');
+    expect(await readFile(join(skills, 'demo', 'SKILL.md'), 'utf8')).toContain('# Demo');
+    await expect(stat(join(skills, 'other'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('rejects unsupported skill filtering and unowned collisions before mutation', async () => {
     const test = await fixture();
     const local = await pluginFixture(test.workspaceDirectory);

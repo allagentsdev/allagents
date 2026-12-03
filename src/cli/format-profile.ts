@@ -56,7 +56,7 @@ function formatPlanStep(step: ProfilePlanStep): string[] {
     step.resolvedRef ? `resolved=${terminalSafe(step.resolvedRef)}` : undefined,
   ].filter((value): value is string => value !== undefined);
   const lines = [
-    `  ${statusMarker[status]} ${status.padEnd(10)} ${formatStepIdentity(step)}${refs.length > 0 ? ` (${refs.join(', ')})` : ''}`,
+    `  ${statusMarker[status]} ${step.action.padEnd(10)} ${formatStepIdentity(step)}${refs.length > 0 ? ` (${refs.join(', ')})` : ''}`,
   ];
   if (!step.detail) return lines;
   if (step.detail.source) {

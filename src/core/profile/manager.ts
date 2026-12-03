@@ -46,7 +46,7 @@ import {
   resolveProfileRuntimeOptions,
 } from './plan.js';
 import {
-  checkpointProfileResource,
+  checkpointLockedProfileResource,
   createProfileState,
   getProfileStatePath,
   hashProfileDeclaration,
@@ -161,7 +161,7 @@ async function checkpoint(
   dependencies: ProfileManagerDependencies,
   error?: string,
 ): Promise<ProfileState> {
-  return checkpointProfileResource(
+  return checkpointLockedProfileResource(
     getProfileRoot(internal.runtime, internal.public.profile),
     state,
     relationship,

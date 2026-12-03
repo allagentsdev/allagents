@@ -16,6 +16,7 @@ import { loadYaml } from '../utils/yaml.js';
 import { parseSkillMetadata } from '../validators/skill.js';
 import {
   isPluginSpec,
+  resolvePluginSpec,
   resolvePluginSpecWithAutoRegister,
 } from './marketplace.js';
 import { fetchPlugin, getPluginName } from './plugin.js';
@@ -78,12 +79,18 @@ async function resolvePluginPath(
   pluginSource: string,
   workspacePath: string,
   exclude?: string[],
+  readOnly = false,
+  skillOnly?: true,
 ): Promise<ResolvedPlugin | null> {
   if (isPluginSpec(pluginSource)) {
+    if (readOnly) {
+      const resolved = await resolvePluginSpec(pluginSource, { offline: true, workspacePath, componentPolicy: { exclude, skillOnly } });
+      return resolved && { path: resolved.path, pluginName: resolved.plugin, ...(resolved.components && { components: resolved.components }) };
+    }
     const resolved = await resolvePluginSpecWithAutoRegister(pluginSource, {
       offline: true,
       workspacePath,
-      componentPolicy: { exclude },
+      componentPolicy: { exclude, skillOnly },
     });
     if (!resolved.success || !resolved.path) return null;
     return {
@@ -95,6 +102,10 @@ async function resolvePluginPath(
 
   if (isRemotePluginSource(pluginSource)) {
     const parsed = parseRemotePluginSource(pluginSource);
+    if (readOnly && parsed) {
+      const path = resolveRemotePluginPath(parsed);
+      return existsSync(path) ? { path, ...(parsed.type === 'git' && { pluginName: getPluginDisplayName(pluginSource) }) } : null;
+    }
     const result = await fetchPlugin(pluginSource, {
       offline: true,
       ...(parsed?.branch && { branch: parsed.branch }),
@@ -253,6 +264,7 @@ export async function getNativePluginSources(
  */
 export async function getAllSkillsFromPlugins(
   workspacePath: string = process.cwd(),
+  options: { readOnly?: boolean } = {},
 ): Promise<SkillInfo[]> {
   const configPath = join(workspacePath, CONFIG_DIR, WORKSPACE_CONFIG_FILE);
 
@@ -285,7 +297,8 @@ export async function getAllSkillsFromPlugins(
       continue;
     }
     const exclude = typeof pluginEntry === 'string' ? undefined : pluginEntry.exclude;
-    const resolved = await resolvePluginPath(effectiveSource, workspacePath, exclude);
+    const skillOnly = typeof pluginEntry === 'string' ? undefined : pluginEntry.skillOnly;
+    const resolved = await resolvePluginPath(effectiveSource, workspacePath, exclude, options.readOnly, skillOnly);
     if (!resolved) continue;
 
     const pluginPath = resolved.path;
@@ -303,7 +316,7 @@ export async function getAllSkillsFromPlugins(
     const skillEntries = await discoverSkillEntriesFromPluginRoot(
       pluginPath,
       [],
-      resolved.components,
+      resolved.components ?? resolvePluginComponents(pluginPath, undefined, { exclude, skillOnly }),
       exclude,
     );
 

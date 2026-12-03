@@ -26,6 +26,7 @@ export type PluginConfigSource =
 export interface PluginComponentPolicy {
   exclude?: string[] | undefined;
   hooks?: false | undefined;
+  skillOnly?: true | undefined;
 }
 
 /** Resolved distribution sources. Validation modes never define membership. */

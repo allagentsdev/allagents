@@ -139,6 +139,14 @@ function embeddedEntry(root: string, path: string): MarketplacePluginEntry | und
 export function resolvePluginComponents(pluginPath: string, entry?: MarketplacePluginEntry, policy: PluginComponentPolicy = {}): PluginComponents {
   const root = resolve(pluginPath);
   if (!statSync(root).isDirectory()) throw new Error('Plugin source must be a directory');
+  if (policy.skillOnly) {
+    const skill = join(root, 'SKILL.md');
+    assertPluginComponentPath(root, skill, policy.exclude);
+    return {
+      skills: exists(skill) && !excluded(root, skill, policy.exclude) ? [root] : [],
+      commands: [], agents: [], hooks: [], mcpServers: [], github: false, legacyRepository: false,
+    };
+  }
   const selectedManifest = selectPluginManifest(root);
   if (selectedManifest === 'portable') return resolvePortablePlugin(root, policy);
   const marketplacePath = firstExisting(root, MARKETPLACE_MANIFEST_PATHS);

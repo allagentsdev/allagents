@@ -523,6 +523,10 @@
                       }
                     ]
                   },
+                  "skillOnly": {
+                    "type": "boolean",
+                    "const": true
+                  },
                   "mcpServers": {
                     "type": "object",
                     "properties": {

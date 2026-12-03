@@ -173,6 +173,8 @@ const PluginEntryObjectSchema = z
     install: InstallModeSchema.optional(),
     exclude: z.array(z.string()).optional(),
     skills: PluginSkillsConfigSchema.optional(),
+    /** Treat the source directory as one standalone skill across updates. */
+    skillOnly: z.literal(true).optional(),
     mcpServers: PluginMcpServersConfigSchema.optional(),
     /** Disable distributed component hooks without suppressing other components. */
     hooks: z.literal(false).optional(),

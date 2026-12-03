@@ -431,6 +431,7 @@ export interface PluginSyncPlan {
   /** Plugin MCP servers excluded from file-installed artifacts. */
   mcpServers?: PluginMcpServersConfig;
   hooks?: false;
+  skillOnly?: true;
   /** Inline skill selection config from plugin entry (v2+) */
   pluginSkillsConfig?: PluginSkillsConfig;
 }
@@ -1738,7 +1739,8 @@ export function buildPluginSyncPlans(
     const pluginSkillsConfig =
       typeof plugin === 'string' ? undefined : plugin.skills;
     const mcpServers = typeof plugin === 'string' ? undefined : plugin.mcpServers;
-    const hooks = typeof plugin === 'string' ? undefined : plugin.hooks;
+    const skillOnly = typeof plugin !== 'string' && plugin.skillOnly;
+    const hooks = typeof plugin === 'string' ? undefined : skillOnly ? false : plugin.hooks;
     if (
       (nativeRequested || (typeof plugin !== 'string' && plugin.install === 'native')) &&
       (exclude !== undefined || pluginSkillsConfig !== undefined || hooks === false)
@@ -1754,6 +1756,7 @@ export function buildPluginSyncPlans(
       nativeClients,
       ...(exclude && { exclude }),
       ...(pluginSkillsConfig !== undefined && { pluginSkillsConfig }),
+      ...(skillOnly && { skillOnly }),
       ...(mcpServers !== undefined && { mcpServers }),
       ...(hooks === false && { hooks }),
     };
@@ -1785,6 +1788,7 @@ export async function validateAllPlugins(
         exclude,
         mcpServers,
         hooks,
+        skillOnly,
         pluginSkillsConfig,
       }) => {
         let validated: ValidatedPlugin;
@@ -1818,6 +1822,7 @@ export async function validateAllPlugins(
             validated = await validatePlugin(source, workspacePath, offline, onProgress, {
               ...(exclude && { exclude }),
               ...(hooks === false && { hooks }),
+              ...(skillOnly && { skillOnly }),
             });
             if (validated.success && validated.components?.skills.includes(validated.resolved)) {
               const skills = await collectPluginSkills(validated.resolved, source, undefined, undefined, undefined, undefined, undefined, validated.components, exclude);

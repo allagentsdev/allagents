@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { listResources } from '../../../src/core/resource-inventory.js';
+import { createProfileState } from '../../../src/core/profile/state.js';
+
+describe('installed resource inventory', () => {
+  let root: string;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'allagents-inventory-'));
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+  async function file(relative: string, content = 'fixture') {
+    const path = join(root, relative);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+    return path;
+  }
+
+  test('groups linked skills, preserves independent copies, and limits lock hints to the canonical install', async () => {
+    await file('.agents/skills/review/SKILL.md');
+    await file('.codex/skills/review/SKILL.md');
+    await mkdir(join(root, '.claude/skills'), { recursive: true });
+    await symlink('../../.agents/skills/review', join(root, '.claude/skills/review'), 'dir');
+    const lock = JSON.stringify({ skills: { review: {
+      source: 'owner/skills', sourceType: 'gitlab', sourceUrl: 'https://gitlab.com/owner/skills.git',
+      ref: 'release', skillPath: 'skills/review/SKILL.md',
+    } } });
+    await file('skills-lock.json', lock);
+    const rows = await listResources({ root, scope: 'project', clients: ['universal', 'claude', 'codex'] });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      resourceKind: 'skill', trackingStatus: 'untracked', name: 'review',
+      clients: ['universal', 'claude'], source: 'https://gitlab.com/owner/skills.git#ref=release&subdir=skills%2Freview',
+    });
+    expect(rows[0]?.aliases.map(({ path }) => path)).toEqual([
+      join(root, '.agents/skills/review'), join(root, '.claude/skills/review'),
+    ]);
+    expect(rows[1]).toMatchObject({ clients: ['codex'], trackingStatus: 'untracked' });
+    expect(rows[1]?.source).toBeUndefined();
+    expect(await readFile(join(root, 'skills-lock.json'), 'utf8')).toBe(lock);
+    expect(await Bun.file(join(root, '.allagents/sync-state.json')).exists()).toBe(false);
+  });
+
+  test('matches exact paths and consumes each owned hook group once', async () => {
+    const managed = { hooks: [{ type: 'command', command: 'echo managed' }] };
+    const state = JSON.stringify({
+      version: 1,
+      files: { copilot: ['.github/hooks/allagents.json', '.github/skills/'], codex: ['.codex/skills/owned/', '.codex/hooks.json'] },
+      codexHooks: { hooks: { Stop: [managed] } },
+    });
+    await file('.allagents/sync-state.json', state);
+    await file('.codex/hooks.json', JSON.stringify({ hooks: { Stop: [managed, managed] } }));
+    for (const path of ['AGENTS.md', '.github/hooks/allagents.json', '.github/hooks/user.json',
+      '.github/skills/local/SKILL.md', '.codex/skills/owned/SKILL.md']) await file(path);
+    const rows = await listResources({ root, scope: 'project', clients: ['codex', 'copilot'] });
+    expect(Object.fromEntries(rows.map((row) => [row.name, row.trackingStatus]))).toEqual({
+      'AGENTS.md': 'untracked', 'allagents.json': 'tracked', 'user.json': 'untracked',
+      local: 'untracked', owned: 'tracked', 'Stop[0]': 'tracked', 'Stop[1]': 'untracked',
+    });
+    expect(await readFile(join(root, '.allagents/sync-state.json'), 'utf8')).toBe(state);
+  });
+
+  test('limits user discovery to user destinations for the selected clients', async () => {
+    await file('.github/hooks/project-only.json');
+    await file('.copilot/hooks/user-hook.json');
+    await file('.copilot/hooks/notes.txt');
+    await file('.copilot/instructions/backend/db.instructions.md');
+    await file('.claude/CLAUDE.md');
+    await file('.codex/AGENTS.md');
+    const rows = await listResources({ root, scope: 'user', clients: ['copilot', 'claude', 'codex'] });
+    expect(rows.map((row) => [row.name, row.scope])).toEqual([
+      ['user-hook.json', 'user'], ['AGENTS.md', 'user'], ['CLAUDE.md', 'user'], ['db.instructions.md', 'user'],
+    ]);
+  });
+
+  test('preserves user-added hook groups in a modified profile settings file', async () => {
+    const profilePath = '.allagents/profiles/work';
+    const original = JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } });
+    const settingsPath = await file(`${profilePath}/clients/claude/config/settings.json`, original);
+    const state = createProfileState({ profile: 'work', clients: ['claude'], declaration: {},
+      operation: { id: 'test', kind: 'install', startedAt: new Date().toISOString() } });
+    state.resources = [{ kind: 'settings', client: 'claude', identity: settingsPath, key: 'settings',
+      path: settingsPath, ownership: 'managed', transition: 'installed', cleanup: 'file',
+      fingerprint: new Bun.CryptoHasher('sha256').update(original).digest('hex') }];
+    await file(`${profilePath}/state.json`, JSON.stringify(state));
+    const options = { root: join(root, profilePath), scope: 'profile' as const };
+    expect((await listResources(options))[0]?.trackingStatus).toBe('tracked');
+    await writeFile(settingsPath, JSON.stringify({ hooks: { Stop: [{ hooks: [] }, { user: true }] } }));
+    expect((await listResources(options)).map((row) => row.trackingStatus)).toEqual(['untracked', 'untracked']);
+  });
+
+  test('uses profile client roots and managed file records while preserving referenced files', async () => {
+    const profilePath = '.allagents/profiles/work';
+    const clientPath = `${profilePath}/clients/codex/home`;
+    const owned = await file(`${clientPath}/skills/owned/SKILL.md`);
+    const external = await file(`${clientPath}/AGENTS.md`);
+    await file('.codex/skills/outside/SKILL.md');
+    const state = createProfileState({ profile: 'work', clients: ['codex'], declaration: {},
+      operation: { id: 'test', kind: 'install', startedAt: new Date().toISOString() } });
+    state.resources = [
+      { key: 'skill', kind: 'file', client: 'codex', identity: owned, path: owned, ownership: 'managed', transition: 'installed', cleanup: 'file' },
+      { key: 'instructions', kind: 'file', client: 'codex', identity: external, path: external, ownership: 'referenced', transition: 'referenced', cleanup: 'none' },
+    ];
+    await file(`${profilePath}/state.json`, JSON.stringify(state));
+    const rows = await listResources({ root: join(root, profilePath), scope: 'profile' });
+    expect(rows.map(({ name, trackingStatus }) => [name, trackingStatus])).toEqual([
+      ['AGENTS.md', 'untracked'], ['owned', 'tracked'],
+    ]);
+  });
+
+  test('skill and instruction discovery stay independent of malformed hook settings', async () => {
+    await file('.claude/skills/work/SKILL.md');
+    await file('CLAUDE.md');
+    await file('.claude/settings.json', '{');
+    const options = { root, scope: 'project', clients: ['claude'] } as const;
+    expect((await listResources({ ...options, resourceKind: 'skill' })).map(row => row.name)).toEqual(['work']);
+    expect((await listResources({ ...options, resourceKind: 'instruction' })).map(row => row.name)).toEqual(['CLAUDE.md']);
+    await expect(listResources(options)).rejects.toThrow('invalid JSON');
+  });
+
+  test('malformed ownership fails closed even when client destinations exist', async () => {
+    await file('.allagents/sync-state.json', '{');
+    await file('.claude/skills/local/SKILL.md');
+    await expect(listResources({ root, scope: 'user', clients: ['claude'] })).rejects.toThrow('ownership state');
+  });
+});

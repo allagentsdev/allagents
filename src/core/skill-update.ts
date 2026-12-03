@@ -49,6 +49,7 @@ export interface SkillUpdateInstallation {
   };
   /** True only when inventory proved this config entry owns skills and nothing else. */
   standaloneSkillSource?: boolean;
+  skillOnly?: true;
 }
 
 export interface DiscoveredSkill {
@@ -294,6 +295,7 @@ export function createRemoteSkillUpdateInstallation(
     nodes: [node],
     skills: input.skills,
     ...(input.standaloneSkillSource && { standaloneSkillSource: true }),
+    ...(typeof input.plugin !== 'string' && input.plugin.skillOnly && { skillOnly: true }),
   };
 }
 

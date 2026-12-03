@@ -1,3 +1,5 @@
+import { listResources, type InventoryResource, type ResourceInventoryOptions } from '../../core/resource-inventory.js';
+import { terminalSafe } from '../terminal-output.js';
 import { syncUserWorkspace, syncProjectWorkspace } from '../project-sync.js';
 import { assertPluginSourceNoCredentials } from '../../utils/git-source.js';
 import { existsSync } from 'node:fs';
@@ -617,7 +619,23 @@ const listCmd = command({
         return;
       }
 
-      if (userSkills.length === 0 && dedupedProjectSkills.length === 0) {
+      const untracked: InventoryResource[] = [];
+      if (process.stdout.isTTY) {
+        const destinations: ResourceInventoryOptions[] = [];
+        if (showUser) destinations.push({ scope: 'user', root: getHomeDir() });
+        if (scope !== 'user' && !isUserConfigPath(cwd)) {
+          destinations.push({ scope: 'project', root: cwd });
+        }
+        for (const destination of destinations) {
+          const resources = await listResources({ ...destination, resourceKind: 'skill' });
+          for (const item of resources) {
+            if (item.resourceKind === 'skill' && item.trackingStatus === 'untracked') {
+              untracked.push(item);
+            }
+          }
+        }
+      }
+      if (userSkills.length === 0 && dedupedProjectSkills.length === 0 && !untracked.length) {
         console.log('No skills found. Install a plugin first with:');
         console.log('  allagents plugin install <plugin>');
         return;
@@ -656,6 +674,12 @@ const listCmd = command({
               skill.subpath !== skill.name ? skill.subpath : skill.name;
             console.log(`  ${icon} ${displayName}${status}`);
           }
+        }
+      }
+      if (untracked.length) {
+        console.log('\nUntracked skills:');
+        for (const skill of untracked) {
+          console.log(terminalSafe(`  ${skill.name}  ${skill.scope}  ${skill.path}`));
         }
       }
       console.log();

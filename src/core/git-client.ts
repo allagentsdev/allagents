@@ -18,16 +18,18 @@ export function createGitEnv(): NodeJS.ProcessEnv {
 
 export function createGit(baseDir?: string, timeoutMs = CLONE_TIMEOUT_MS) {
   const env = createGitEnv();
+  const lfsConfig = {
+    'filter.lfs.required': 'false',
+    'filter.lfs.smudge': '',
+    'filter.lfs.clean': '',
+    'filter.lfs.process': '',
+  };
 
   return simpleGit(baseDir, {
     timeout: { block: timeoutMs },
     allowEnvironment: Object.keys(env),
-    config: [
-      'filter.lfs.required=false',
-      'filter.lfs.smudge=',
-      'filter.lfs.clean=',
-      'filter.lfs.process=',
-    ],
+    allowConfig: Object.keys(lfsConfig),
+    config: Object.entries(lfsConfig).map(([key, value]) => `${key}=${value}`),
     // Preserve user-owned Git settings and these fixed LFS overrides while
     // keeping simple-git's argument protections enabled for repository sources.
     unsafe: {

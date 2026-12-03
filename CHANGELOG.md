@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.29.0](https://github.com/allagentsdev/allagents/compare/v1.28.0...v1.29.0) (2026-12-03)
+
+
+### Added
+
+* **cli:** inspect untracked resources and reinstall selected skills ([#644](https://github.com/allagentsdev/allagents/issues/644)) ([acc1bfd](https://github.com/allagentsdev/allagents/commit/acc1bfdef45624b246b017dcbb475ea8278df616))
+
+
+### Fixed
+
+* **deps:** update simple-git, undici, Bun types and cross-spawn ([#642](https://github.com/allagentsdev/allagents/issues/642)) ([6bc8391](https://github.com/allagentsdev/allagents/commit/6bc8391da659e26ad0ddd60d8ec4e7760d987105))
+
 ## [1.28.0](https://github.com/allagentsdev/allagents/compare/v1.27.2...v1.28.0) (2026-11-27)
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.29.1](https://github.com/allagentsdev/allagents/compare/v1.29.0...v1.29.1) (2026-12-03)
+
+
+### Fixed
+
+* **workspace:** detect unregistered Codex checkouts before profile apply ([#648](https://github.com/allagentsdev/allagents/issues/648)) ([041506e](https://github.com/allagentsdev/allagents/commit/041506e8ff1d5640df04949512615ded8172f23b))
+* **workspace:** validate profile checkpoints incrementally and filter Pi file skills ([#646](https://github.com/allagentsdev/allagents/issues/646)) ([0c197f6](https://github.com/allagentsdev/allagents/commit/0c197f665e08bd75087c6a99a92f8143cd51f398))
+
 ## [1.29.0](https://github.com/allagentsdev/allagents/compare/v1.28.0...v1.29.0) (2026-12-03)
 
 

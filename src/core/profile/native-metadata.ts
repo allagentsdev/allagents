@@ -365,9 +365,16 @@ export async function resolveCodexProfileMetadata(
         `Codex marketplace source '${plugin.source}' must expose exactly one catalog plugin`,
       );
     }
+    const parsedSource = isGitHubUrl(source.source)
+      ? parseGitHubUrl(source.source)
+      : null;
+    const registrationSource = parsedSource
+      ? `${parsedSource.owner}/${parsedSource.repo}`
+      : resolve(source.path);
     const registration = await nativeClient.inspectMarketplaceRegistration(
       catalog.name,
       context.operationContext,
+      registrationSource,
     );
     if (!registration.success) {
       throw new Error(
@@ -375,12 +382,6 @@ export async function resolveCodexProfileMetadata(
           'Could not inspect the selected Codex profile marketplace registry',
       );
     }
-    const parsedSource = isGitHubUrl(source.source)
-      ? parseGitHubUrl(source.source)
-      : null;
-    const registrationSource = parsedSource
-      ? `${parsedSource.owner}/${parsedSource.repo}`
-      : resolve(source.path);
     if (registration.present) {
       if (
         registration.source &&

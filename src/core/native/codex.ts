@@ -1,6 +1,6 @@
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import {
   executeCommand,
   compareNativeVersions,
@@ -383,6 +383,7 @@ export class CodexNativeClient implements NativeClient {
   async inspectMarketplaceRegistration(
     marketplaceName: string,
     context: NativeOperationContext,
+    registrationSource?: string,
   ): Promise<CodexMarketplaceRegistrationInspection> {
     const result = await this.runForInspection(
       ['plugin', 'marketplace', 'list', '--json'],
@@ -406,6 +407,22 @@ export class CodexNativeClient implements NativeClient {
     const marketplace = inventory.find(
       (entry) => entry.name === marketplaceName,
     );
+    if (!marketplace && registrationSource && !isAbsolute(registrationSource)) {
+      // Codex omits unregistered Git checkouts from its list, but refuses to
+      // add a marketplace over one. Leave the checkout and its ownership intact.
+      const cache = join(context.root, '.tmp', 'marketplaces');
+      const entries = await readdir(cache).catch((error): string[] => {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw error;
+      });
+      if (entries.includes(marketplaceName)) {
+        return {
+          success: false,
+          present: false,
+          error: `Codex marketplace '${marketplaceName}' has a checkout in ${cache} without a registration. Restore its config.toml registration or move the checkout aside before installing.`,
+        };
+      }
+    }
     return {
       success: true,
       present: Boolean(marketplace),
@@ -471,6 +488,7 @@ export class CodexNativeClient implements NativeClient {
     const inspection = await this.inspectMarketplaceRegistration(
       marketplaceName,
       context,
+      resource.provenance.marketplaceSource,
     );
     if (!inspection.success) {
       return {

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.2](https://github.com/allagentsdev/allagents/compare/v1.29.1...v1.29.2) (2026-12-04)
+
+
+### Fixed
+
+* **mcp:** sync VS Code user servers to the Copilot configuration ([#649](https://github.com/allagentsdev/allagents/issues/649)) ([37fd819](https://github.com/allagentsdev/allagents/commit/37fd819bbf1152694c584f08a34244fd8399cc91))
+
 ## [1.29.1](https://github.com/allagentsdev/allagents/compare/v1.29.0...v1.29.1) (2026-12-03)
 
 

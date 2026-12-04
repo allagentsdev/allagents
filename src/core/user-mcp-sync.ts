@@ -56,6 +56,9 @@ export async function syncUserMcpAdapters({
   const warnings: string[] = [];
   const mcpResults: Partial<Record<McpScope, McpMergeResult>> = {};
   const trackedServers: Partial<Record<McpScope, string[]>> = {};
+  const previousCopilotServers = getPreviouslySyncedMcpServers(previousState, 'copilot');
+  const reconcileCopilot = previousCopilotServers.length > 0 ||
+    syncClients.includes('copilot') || syncClients.includes('vscode');
   const collectionWarnings = new Set<string>();
 
   function getServersForClient(client: ClientType): Map<string, unknown> {
@@ -77,9 +80,12 @@ export async function syncUserMcpAdapters({
   } catch (error) {
     const warning = `MCP collection failed; existing configuration and ownership retained: ${error instanceof Error ? error.message : String(error)}`;
     warnings.push(warning);
-    for (const client of syncClients) {
+    const destinations = new Set(syncClients);
+    if (reconcileCopilot) destinations.add('copilot');
+    destinations.delete('vscode');
+    for (const client of destinations) {
       if (!USER_MCP_CLIENTS.has(client)) continue;
-      const scope = (client === 'vscode' ? 'copilot' : client) as McpScope;
+      const scope = client as McpScope;
       const tracked = getPreviouslySyncedMcpServers(previousState, scope);
       mcpResults[scope] = {
         added: 0, skipped: 0, overwritten: 0, removed: 0,
@@ -115,7 +121,7 @@ export async function syncUserMcpAdapters({
     trackedServers.claude = result.trackedServers;
   }
 
-  if (serversByClient.has('copilot') || serversByClient.has('vscode')) {
+  if (reconcileCopilot) {
     // Both clients read the same user file. Keep the explicit Copilot definition
     // on a name conflict so enabling VS Code preserves the existing destination.
     const sharedServers = new Map(serversByClient.get('copilot'));
@@ -130,7 +136,7 @@ export async function syncUserMcpAdapters({
       dryRun,
       force,
       configPath: getCopilotMcpConfigPath(),
-      trackedServers: getPreviouslySyncedMcpServers(previousState, 'copilot'),
+      trackedServers: previousCopilotServers,
       serverOverrides: sharedServers,
     });
     warnings.push(...result.warnings);

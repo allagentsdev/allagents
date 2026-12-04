@@ -144,6 +144,31 @@ describe('syncUserMcpOnly', () => {
     });
   });
 
+  test.each([
+    ['MCP-only update', syncUserMcpOnly],
+    ['full user sync', syncUserWorkspace],
+  ] as const)('%s removes only owned servers after the last shared client is deselected', async (_name, sync) => {
+    const path = getCopilotMcpConfigPath();
+    const personal = { command: 'personal' };
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify({ mcpServers: { personal } }));
+    const config = {
+      repositories: [],
+      plugins: [],
+      clients: ['vscode'],
+      mcpServers: { editor: { command: 'editor', clients: ['vscode'] } },
+    };
+    await writeUserConfig(config);
+    expect((await sync({ offline: true })).mcpResults?.copilot?.addedServers).toEqual(['editor']);
+
+    await writeUserConfig({ ...config, clients: ['universal'] });
+    const result = await sync({ offline: true });
+    expect(result.success).toBe(true);
+    expect(result.mcpResults?.copilot?.removedServers).toEqual(['editor']);
+    expect(JSON.parse(await readFile(path, 'utf8')).mcpServers).toEqual({ personal });
+    expect(JSON.parse(await readFile(getSyncStatePath(home), 'utf8')).mcpServers.copilot).toEqual([]);
+  });
+
   test('full user sync and MCP-only update reconcile selected plugin servers and workspace overrides', async () => {
     const pluginPath = join(home, 'plugin');
     await mkdir(pluginPath);

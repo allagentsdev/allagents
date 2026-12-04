@@ -31,10 +31,6 @@ the CLI using its current machine-readable command contracts:
 npx allagents plugin install allagents@allagentsdev/allagents --scope user
 ```
 
-```bash
-npx allagents plugin install finance@allagentsdev/agent-plugins --scope user
-```
-
 ## How It Works
 
 1. **Configure** your workspace with repos, plugins, and target clients in `workspace.yaml`

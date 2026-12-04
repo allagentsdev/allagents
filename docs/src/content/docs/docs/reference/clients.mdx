@@ -328,11 +328,13 @@ when this profile introduced it and no installed plugin still references it.
 
 VSCode syncs the same skills, agent file, and GitHub overrides as Copilot. Additionally, adding `vscode` to project `clients` triggers automatic `.code-workspace` file generation and MCP config syncing to `.vscode/mcp.json` during `allagents update`. See the [Workspaces guide](/docs/guides/workspaces/#vscode-workspace-generation) for details.
 
-For user-level MCP servers, configure `copilot` in
-`~/.allagents/workspace.yaml`. AllAgents writes those servers to
-`~/.copilot/mcp-config.json` using the `mcpServers` format, which the Copilot
-harness in VS Code also reads. The `vscode` client supports MCP sync only at
-project scope.
+To make an MCP server available across workspaces in VS Code, select
+`vscode` in `~/.allagents/workspace.yaml` and run `allagents update`.
+AllAgents writes the server to `~/.copilot/mcp-config.json`, which the Copilot
+harness in VS Code reads. If you select both `vscode` and `copilot`, AllAgents
+combines the servers selected for either client and updates the shared file once.
+If the two clients resolve the same name to different definitions, AllAgents
+uses the Copilot definition and reports the conflicting server name.
 
 AllAgents leaves existing VS Code user-profile `mcp.json` files untouched,
 including entries it tracked in older versions. Review existing entries with

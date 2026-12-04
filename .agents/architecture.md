@@ -157,13 +157,13 @@ copies, canonical copies exposed through client symlinks, and profile installs.
 
 `vscode` is a display alias for `copilot` only when reporting artifact counts.
 
-- Keep raw client names in MCP output because VS Code and Copilot have separate MCP support.
-- Keep `vscode` and `copilot` as distinct internal client types with separate path mappings.
-- Keep VS Code MCP writes project-scoped at `.vscode/mcp.json`. User MCP uses
-  the `copilot` target at `~/.copilot/mcp-config.json`; VS Code's user-profile
-  `mcp.json` is deprecated. Leave existing deprecated files untouched, including
-  entries tracked by older AllAgents versions. Ownership at the old destination
-  grants no ownership at the Copilot destination.
+- Preserve client IDs when filtering MCP declarations. Project MCP destinations
+  are separate: `vscode` uses `.vscode/mcp.json` and `copilot` uses `.github/mcp.json`.
+- At user scope, collect servers for whichever of `vscode` and `copilot` are
+  selected. Merge the declarations once into `~/.copilot/mcp-config.json` and
+  use the existing `copilot` ownership key for this file.
+- Preserve the deprecated VS Code user-profile `mcp.json` and its entries.
+  Legacy `vscode` tracking applies only to the old file.
 
 ## Git source credentials
 

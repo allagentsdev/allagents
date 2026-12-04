@@ -97,6 +97,78 @@ describe('syncUserMcpOnly', () => {
     });
   });
 
+  test('reconciles filtered servers once when both clients share the Copilot user file', async () => {
+    const config = {
+      repositories: [],
+      plugins: [],
+      clients: ['vscode', 'copilot'],
+      mcpServers: {
+        editor: { command: 'editor', clients: ['vscode'] },
+        cli: { command: 'cli', clients: ['copilot'] },
+        both: { command: 'both' },
+        excluded: { command: 'other', clients: ['claude'] },
+      },
+    };
+    await writeUserConfig(config);
+    const initial = await syncUserMcpOnly({ offline: true });
+    expect(initial.warnings).toEqual([]);
+    expect(initial.mcpResults.copilot?.addedServers.sort()).toEqual(['both', 'cli', 'editor']);
+    expect(initial.mcpResults.vscode).toBeUndefined();
+
+    await writeUserConfig({ ...config, clients: ['vscode'] });
+    const narrowed = await syncUserMcpOnly({ offline: true });
+    expect(narrowed.mcpResults.copilot?.removedServers).toEqual(['cli']);
+    expect(JSON.parse(await readFile(getCopilotMcpConfigPath(), 'utf8')).mcpServers).toEqual({
+      both: { command: 'both' },
+      editor: { command: 'editor' },
+    });
+  });
+
+  test('reports a shared name with different client definitions and preserves the Copilot selection', async () => {
+    const plugin = join(home, 'plugin');
+    await mkdir(plugin);
+    await writeFile(join(plugin, '.mcp.json'), JSON.stringify({
+      mcpServers: { shared: { command: 'copilot-plugin' } },
+    }));
+    await writeUserConfig({
+      repositories: [],
+      clients: ['vscode', 'copilot'],
+      plugins: [{ source: plugin, clients: ['copilot'] }],
+      mcpServers: { shared: { command: 'editor', clients: ['vscode'] } },
+    });
+    const result = await syncUserMcpOnly({ offline: true });
+    expect(result.success).toBe(true);
+    expect(result.warnings.some((warning) => warning.includes("'shared'"))).toBe(true);
+    expect(JSON.parse(await readFile(getCopilotMcpConfigPath(), 'utf8')).mcpServers).toEqual({
+      shared: { command: 'copilot-plugin' },
+    });
+  });
+
+  test.each([
+    ['MCP-only update', syncUserMcpOnly],
+    ['full user sync', syncUserWorkspace],
+  ] as const)('%s removes only owned servers after the last shared client is deselected', async (_name, sync) => {
+    const path = getCopilotMcpConfigPath();
+    const personal = { command: 'personal' };
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify({ mcpServers: { personal } }));
+    const config = {
+      repositories: [],
+      plugins: [],
+      clients: ['vscode'],
+      mcpServers: { editor: { command: 'editor', clients: ['vscode'] } },
+    };
+    await writeUserConfig(config);
+    expect((await sync({ offline: true })).mcpResults?.copilot?.addedServers).toEqual(['editor']);
+
+    await writeUserConfig({ ...config, clients: ['universal'] });
+    const result = await sync({ offline: true });
+    expect(result.success).toBe(true);
+    expect(result.mcpResults?.copilot?.removedServers).toEqual(['editor']);
+    expect(JSON.parse(await readFile(path, 'utf8')).mcpServers).toEqual({ personal });
+    expect(JSON.parse(await readFile(getSyncStatePath(home), 'utf8')).mcpServers.copilot).toEqual([]);
+  });
+
   test('full user sync and MCP-only update reconcile selected plugin servers and workspace overrides', async () => {
     const pluginPath = join(home, 'plugin');
     await mkdir(pluginPath);
@@ -169,13 +241,12 @@ describe('syncUserMcpOnly', () => {
       const result = await sync({ offline: true });
       expect(result.success).toBe(true);
       expect(result.mcpResults?.vscode).toBeUndefined();
-      expect(result.warnings).toContain(
-        'MCP servers not synced for vscode (not supported at user scope); configure the copilot client for ~/.copilot/mcp-config.json instead',
-      );
+      expect(result.warnings ?? []).toEqual([]);
+      expect(result.mcpResults?.copilot?.addedServers).toEqual(['local']);
       for (const path of legacyPaths) {
         expect(await readFile(path, 'utf8')).toBe(legacy);
       }
-      expect(existsSync(getCopilotMcpConfigPath())).toBe(false);
+      expect(JSON.parse(await readFile(getCopilotMcpConfigPath(), 'utf8')).mcpServers.local).toEqual({ command: 'local-mcp' });
     } finally {
       if (originalAppData === undefined) delete process.env.APPDATA;
       else process.env.APPDATA = originalAppData;

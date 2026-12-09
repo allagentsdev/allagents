@@ -313,6 +313,12 @@ clients:
       'utf-8',
     );
 
+    const update = await runCli(workspaceDir, homeDir, [
+      'mcp', 'update', '--profile', 'markets', '--offline',
+    ]);
+    expect(update.exitCode).toBe(1);
+    expect(JSON.parse(update.stdout).error).toContain("Profile 'markets' is not installed");
+
     const add = await runCli(workspaceDir, homeDir, [
       'mcp',
       'add',
@@ -375,6 +381,41 @@ clients:
       profiles: Record<string, Record<string, unknown>>;
     };
     expect(userConfig.profiles.markets.mcpServers).toBeUndefined();
+  }, 15_000);
+
+  test.each(['install', 'remove'])('reports an incomplete profile %s without reconciling', async (operation) => {
+    const configRoot = join(homeDir, '.allagents');
+    const profileRoot = join(configRoot, 'profiles', 'demo');
+    mkdirSync(profileRoot, { recursive: true });
+    const workspace = join(configRoot, 'workspace.yaml');
+    writeFileSync(workspace, 'profiles: {demo: {clients: [{name: codex}]}}\n');
+    const timestamp = '2026-01-01T00:00:00Z';
+    const state = JSON.stringify({
+      version: 1, profile: 'demo', clients: ['codex'], declarationDigest: '0'.repeat(64),
+      status: 'partial', clientStatuses: [{ client: 'codex', status: 'partial' }],
+      operation: { id: 'interrupted', kind: operation, startedAt: timestamp, updatedAt: timestamp },
+      resources: [],
+    });
+    const statePath = join(profileRoot, 'state.json');
+    writeFileSync(statePath, state);
+    const run = (...args: string[]) => runCli(workspaceDir, homeDir, ['mcp', ...args, '--profile', 'demo']);
+    const recoveryCommand = `allagents profile ${operation} demo`;
+    const update = await run('update', '--offline');
+    expect(update.exitCode).toBe(1);
+    expect(JSON.parse(update.stdout)).toMatchObject({
+      success: false, error: expect.stringContaining(recoveryCommand),
+    });
+
+    const skipped = { status: 'partial', operation, recoveryCommand };
+    const added = await run('add', 'local', 'local-mcp');
+    expect(added.exitCode).toBe(0);
+    expect(JSON.parse(added.stdout).data.sync).toEqual(skipped);
+    expect(readFileSync(workspace, 'utf8')).toContain('local-mcp');
+    const removed = await run('remove', 'local');
+    expect(removed.exitCode).toBe(0);
+    expect(JSON.parse(removed.stdout).data.sync).toEqual(skipped);
+    expect(readFileSync(workspace, 'utf8')).not.toContain('local-mcp');
+    expect(readFileSync(statePath, 'utf8')).toBe(state);
   }, 15_000);
 
   test('rejects combining --scope and --profile before mutation', async () => {

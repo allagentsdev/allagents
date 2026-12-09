@@ -512,9 +512,14 @@ async function getConfiguredMcpServer(
 
 function profileSyncData(
   sync: Extract<McpDestinationSync, { kind: 'profile' }>,
-): { status: 'not-installed' } | Record<string, unknown> {
-  return sync.result
-    ? buildProfileData(sync.result)
+): Record<string, unknown> {
+  if (sync.result) return buildProfileData(sync.result);
+  return sync.skipped.partialOperation
+    ? {
+        status: 'partial',
+        operation: sync.skipped.partialOperation,
+        recoveryCommand: sync.skipped.recoveryCommand,
+      }
     : { status: 'not-installed' };
 }
 
@@ -535,12 +540,11 @@ function printMcpSyncResult(
 }
 
 function printProfileSyncResult(
-  destination: Extract<McpDestination, { kind: 'profile' }>,
   sync: Extract<McpDestinationSync, { kind: 'profile' }>,
 ): void {
   if (!sync.result) {
     console.log(
-      `Profile '${terminalSafe(destination.name)}' is not installed; skipped client reconciliation.`,
+      `Skipped client reconciliation. ${terminalSafe(sync.skipped.message)}`,
     );
     return;
   }
@@ -576,8 +580,8 @@ function renderPostMutationSync(
   console.log(successMessage);
   if (sync.kind === 'mcp') {
     printMcpSyncResult(sync.result);
-  } else if (destination.kind === 'profile') {
-    printProfileSyncResult(destination, sync);
+  } else {
+    printProfileSyncResult(sync);
   }
 }
 
@@ -2111,9 +2115,7 @@ const mcpUpdateCmd = command({
     }
 
     if (sync.kind === 'profile') {
-      if (destination.kind === 'profile') {
-        printProfileSyncResult(destination, sync);
-      }
+      printProfileSyncResult(sync);
       return;
     }
 

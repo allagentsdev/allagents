@@ -24,6 +24,7 @@ import {
 } from './mcp-sync.js';
 import {
   type ProfileApplyResult,
+  ProfileUpdateUnavailableError,
   updateInstalledProfiles,
 } from './profile/index.js';
 
@@ -34,7 +35,8 @@ export interface McpAuthorizationInteraction {
 
 export type McpDestinationSync =
   | { kind: 'mcp'; result: SyncMcpOnlyResult }
-  | { kind: 'profile'; result: ProfileApplyResult | null };
+  | { kind: 'profile'; result: ProfileApplyResult }
+  | { kind: 'profile'; result: null; skipped: ProfileUpdateUnavailableError };
 
 export interface AddManagedMcpServerRequest {
   destination: McpDestination;
@@ -109,7 +111,7 @@ async function connectConfiguredHttpServer(
 export async function updateManagedMcpServers(
   destination: McpDestination,
   options: UpdateManagedMcpServersOptions = {},
-): Promise<McpDestinationSync> {
+): Promise<Exclude<McpDestinationSync, { result: null }>> {
   const offline = options.offline ?? false;
   if (destination.kind === 'project') {
     const result = await syncMcpOnly(destination.workspacePath, { offline });
@@ -126,21 +128,11 @@ export async function updateManagedMcpServers(
     return { kind: 'mcp', result };
   }
 
-  let results: readonly ProfileApplyResult[];
-  try {
-    results = await updateInstalledProfiles([destination.name], {
-      offline,
-      homeDir: getHomeDir(),
-      userConfigPath: destination.configPath,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message === `Profile '${destination.name}' is not installed`) {
-      return { kind: 'profile', result: null };
-    }
-    throw new Error(message);
-  }
-
+  const results = await updateInstalledProfiles([destination.name], {
+    offline,
+    homeDir: getHomeDir(),
+    userConfigPath: destination.configPath,
+  });
   const result = results[0];
   if (!result) {
     throw new Error(`Profile '${destination.name}' was not reconciled`);
@@ -151,6 +143,19 @@ export async function updateManagedMcpServers(
     );
   }
   return { kind: 'profile', result };
+}
+
+async function syncAfterDeclarationChange(
+  destination: McpDestination,
+): Promise<McpDestinationSync> {
+  try {
+    return await updateManagedMcpServers(destination, { offline: true });
+  } catch (error) {
+    if (error instanceof ProfileUpdateUnavailableError) {
+      return { kind: 'profile', result: null, skipped: error };
+    }
+    throw new McpUpdateError(error);
+  }
 }
 
 export async function addManagedMcpServer(
@@ -189,12 +194,7 @@ export async function addManagedMcpServer(
     throw new Error(addResult.error ?? 'Unknown error');
   }
 
-  let sync: McpDestinationSync;
-  try {
-    sync = await updateManagedMcpServers(destination, { offline: true });
-  } catch (error) {
-    throw new McpUpdateError(error);
-  }
+  const sync = await syncAfterDeclarationChange(destination);
   return { config: addResult.config ?? config, sync };
 }
 
@@ -206,11 +206,7 @@ export async function removeManagedMcpServer(
   if (!removeResult.success) {
     throw new Error(removeResult.error ?? 'Unknown error');
   }
-  try {
-    return await updateManagedMcpServers(destination, { offline: true });
-  } catch (error) {
-    throw new McpUpdateError(error);
-  }
+  return syncAfterDeclarationChange(destination);
 }
 
 export async function reauthenticateManagedMcpServer(

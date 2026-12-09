@@ -125,8 +125,8 @@ launchers.
 declaration is missing. It never opens a selector or changes files or native
 state. Human and JSON output include overall status, declared and installed
 state, clients, and each launcher's client, name, absolute path, and PATH
-status. The JSON `installed` field indicates that saved state exists. A
-`partial` status means a profile operation did not complete.
+status. The JSON `installed` field indicates that saved state exists, including
+state left by an interrupted install.
 
 `status` remains the detailed single-profile diagnostic for declared,
 installed, missing, drifted, partial, unsupported, and declaration-missing

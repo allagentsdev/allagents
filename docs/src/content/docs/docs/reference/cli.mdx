@@ -125,7 +125,8 @@ launchers.
 declaration is missing. It never opens a selector or changes files or native
 state. Human and JSON output include overall status, declared and installed
 state, clients, and each launcher's client, name, absolute path, and PATH
-status.
+status. The JSON `installed` field indicates that saved state exists. A
+`partial` status means a profile operation did not complete.
 
 `status` remains the detailed single-profile diagnostic for declared,
 installed, missing, drifted, partial, unsupported, and declaration-missing
@@ -996,7 +997,14 @@ Reconcile MCP servers without touching skills, agents, hooks, or other plugin
 artifacts. Project and ordinary user destinations run MCP-only reconciliation.
 An installed profile runs its ownership-aware profile reconciliation because
 some clients store settings and MCP in the same managed file. A declared but
-uninstalled profile is not implicitly installed.
+uninstalled profile is not implicitly installed. An explicit update exits 1 if
+the selected profile has no saved state or has an unfinished install or removal.
+Run the indicated `allagents profile install <name>` or `allagents profile remove <name>`
+to finish that operation. A partial update can be retried with `mcp update`.
+
+`mcp add` and `mcp remove` still save declaration edits when reconciliation
+is skipped. For a partial install or removal, their JSON output includes
+`data.sync.status` (`partial`), `operation`, and `recoveryCommand`.
 
 | Flag | Description |
 |------|-------------|

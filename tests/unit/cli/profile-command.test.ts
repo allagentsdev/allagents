@@ -488,6 +488,12 @@ describe('profile command', () => {
   test('lists declared and declaration-missing profiles deterministically without mutation or selection', async () => {
     const core = createDependencies({
       getProfileStatuses: async () => [
+        {
+          ...bareStatusResult(),
+          profile: 'interrupted',
+          status: 'partial',
+          installed: true,
+        },
         listedStatusResult(),
         orphanStatusResult(),
         bareStatusResult(),
@@ -502,18 +508,22 @@ describe('profile command', () => {
     expect(harness.selections).toHaveLength(0);
     expect(harness.confirmations).toHaveLength(0);
     expect(harness.output).toEqual([
-      'Profiles (3):',
+      'Profiles (4):',
       '  bare: missing',
-      '    Declared: yes; Installed: no',
+      '    Declared: yes; Saved state: no',
+      '    Clients: none',
+      '    Launchers: none',
+      '  interrupted: partial',
+      '    Declared: yes; Saved state: yes',
       '    Clients: none',
       '    Launchers: none',
       '  orphan: declaration-missing',
-      '    Declared: no; Installed: yes',
+      '    Declared: no; Saved state: yes',
       '    Clients: pi',
       '    Launchers:',
       '      pi orphan: /home/test/.local/bin/orphan (on PATH)',
       '  work: installed',
-      '    Declared: yes; Installed: yes',
+      '    Declared: yes; Saved state: yes',
       '    Clients: claude, pi',
       '    Launchers:',
       '      claude review: /home/test/.local/bin/review (on PATH)',
@@ -712,11 +722,11 @@ describe('profile command', () => {
     expect(harness.output).toEqual([
       'Profiles (2):',
       '  broken: unsupported',
-      '    Declared: yes; Installed: no',
+      '    Declared: yes; Saved state: no',
       '    Clients: pi',
       '    Launchers: none',
       '  work: installed',
-      '    Declared: yes; Installed: yes',
+      '    Declared: yes; Saved state: yes',
       '    Clients: claude, pi',
       '    Launchers:',
       '      claude review: /home/test/.local/bin/review (on PATH)',
@@ -739,6 +749,7 @@ describe('profile command', () => {
 
     expect(core.planCalls()).toBe(0);
     expect(core.applyCalls()).toBe(0);
+    expect(harness.output).toContain('  Saved state: yes');
     expect(harness.output.join('\n')).toContain('Launcher PATH:');
     expect(harness.output.join('\n')).toContain('is not on PATH');
   });

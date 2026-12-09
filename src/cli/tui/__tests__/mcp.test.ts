@@ -131,7 +131,17 @@ function destination(options: {
   };
 }
 
-const completedSync: McpDestinationSync = { kind: 'profile', result: null };
+const completedSync = {
+  kind: 'profile',
+  result: {
+    profile: 'demo',
+    operation: 'update',
+    status: 'installed',
+    success: true,
+    steps: [],
+    warnings: [],
+  },
+} satisfies McpDestinationSync;
 
 function dependencies(options: {
   prompts: ScriptedPrompts;

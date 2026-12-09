@@ -1187,6 +1187,19 @@ export async function getProfileStatuses(
   return results;
 }
 
+export class ProfileUpdateUnavailableError extends Error {
+  readonly recoveryCommand: string;
+
+  constructor(profile: string, readonly partialOperation?: 'install' | 'remove') {
+    const recoveryCommand = `allagents profile ${partialOperation ?? 'install'} ${profile}`;
+    const reason = partialOperation
+      ? `has a partial ${partialOperation}`
+      : 'is not installed';
+    super(`Profile '${profile}' ${reason}. Run ${recoveryCommand}.`);
+    this.recoveryCommand = recoveryCommand;
+  }
+}
+
 export async function getProfilesForUpdate(
   requestedNames: readonly string[] | undefined,
   options: ProfileRuntimeOptions = {},
@@ -1213,16 +1226,14 @@ export async function getProfilesForUpdate(
       selected.push(name);
       continue;
     }
-    const retryableUpdate =
-      loaded.status === 'loaded' &&
-      loaded.state.status === 'partial' &&
-      loaded.state.operation.kind === 'update';
-    if (
-      loaded.status !== 'loaded' ||
-      (loaded.state.status !== 'installed' && !retryableUpdate)
-    ) {
+    if (loaded.status !== 'loaded') {
+      if (requestedNames?.length) throw new ProfileUpdateUnavailableError(name);
+      continue;
+    }
+    const operation = loaded.state.operation.kind;
+    if (loaded.state.status === 'partial' && operation !== 'update') {
       if (requestedNames?.length) {
-        throw new Error(`Profile '${name}' is not installed`);
+        throw new ProfileUpdateUnavailableError(name, operation);
       }
       continue;
     }

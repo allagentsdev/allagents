@@ -154,6 +154,7 @@ export {
   getProfileStatus,
   getProfileStatuses,
   getProfilesForUpdate,
+  ProfileUpdateUnavailableError,
   updateInstalledProfiles,
   type ProfileManagerDependencies,
 } from './manager.js';

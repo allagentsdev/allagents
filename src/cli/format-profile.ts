@@ -224,7 +224,7 @@ export function formatProfileList(
       `  ${terminalSafe(profile.profile)}: ${terminalSafe(profile.status)}`,
     );
     lines.push(
-      `    Declared: ${profile.declared ? 'yes' : 'no'}; Installed: ${profile.installed ? 'yes' : 'no'}`,
+      `    Declared: ${profile.declared ? 'yes' : 'no'}; Saved state: ${profile.installed ? 'yes' : 'no'}`,
     );
     lines.push(
       `    Clients: ${profile.clients.length > 0 ? profile.clients.map((client) => terminalSafe(client)).join(', ') : 'none'}`,
@@ -251,7 +251,7 @@ export function formatProfileResult(result: ProfileResult): string[] {
 
   if ('declared' in result) {
     lines.push(`  Declared: ${result.declared ? 'yes' : 'no'}`);
-    lines.push(`  Installed: ${result.installed ? 'yes' : 'no'}`);
+    lines.push(`  Saved state: ${result.installed ? 'yes' : 'no'}`);
   }
 
   for (const step of result.steps) lines.push(formatApplyStep(step));

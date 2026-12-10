@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.29.3](https://github.com/allagentsdev/allagents/compare/v1.29.2...v1.29.3) (2026-12-09)
+
+
+### Fixed
+
+* **deps-dev:** bump the routine-updates group with 3 updates ([#653](https://github.com/allagentsdev/allagents/issues/653)) ([38d71bf](https://github.com/allagentsdev/allagents/commit/38d71bffc4259b96bf7786070df6649b3ddcf8b2))
+* **mcp:** report incomplete profile installs during reconciliation ([#655](https://github.com/allagentsdev/allagents/issues/655)) ([6a7f7e2](https://github.com/allagentsdev/allagents/commit/6a7f7e211dd55a7dca9b5dd5a5c0c134fed6c56f))
+
 ## [1.29.2](https://github.com/allagentsdev/allagents/compare/v1.29.1...v1.29.2) (2026-12-04)
 
 

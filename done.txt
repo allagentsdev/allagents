@@ -1,0 +1,40 @@
+Screenshot:
+├──────────────────────╯
+│
+◇  What would you like to do?
+│  Plugins
+│
+◇  Plugins
+│  local
+│
+◇  Source ──╮
+│           │
+│  ./local  │
+│           │
+├───────────╯
+│
+◇  Contents ──────────╮
+│                     │
+│  Includes: 1 skill  │
+│                     │
+├─────────────────────╯
+│
+◇  Plugin: local [project] · file codex
+│  Auto-enable new skills: ON
+│
+◇  Updated
+│
+◇  Updated ─────────────────────╮
+│                               │
+│  Auto-enable new skills: OFF  │
+│                               │
+├───────────────────────────────╯
+│
+◆  Plugin: local [project] · file codex
+│  ● Browse skills
+│  ○ Auto-enable new skills: OFF
+│  ○ Update
+│  ○ Remove
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

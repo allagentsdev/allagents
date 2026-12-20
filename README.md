@@ -1,0 +1,5 @@
+# Reviewing duplicate plugin selection and GitHub shorthand refreshes
+
+Feature commit 452d473747f5434f7a8cd9d6ffb5d24780e0f1f8. Used bun run build and an isolated project, HOME, Git configuration and XDG config. Ran the built allagents CLI via agent-tui. Selected Plugins, entry 2, Auto-enable new skills, then Ctrl+C to return. Entry 1 still selected alpha. Entry 2 switched to the beta allowlist. Both skills were present under .codex/skills. The video shows the real terminal captures and fixture YAML before and after. Captured before the final stale-selection guard and shared Git post-check. The visible path is unchanged. Decoded the complete H.264 MP4 with ffmpeg and checked the final frame.
+
+On the final build ran allagents plugin update with owner/demo mapped to a local two-commit Git repository and a second local plugin. A different branch prevented sync, as did an index lock during allagents plugin update owner/demo. Removing the lock allowed a fast-forward to the advertised commit despite an unrelated upstream in branch.main.merge. The synced skill contained v2. Verified with allagents plugin check owner/demo. See cli-run.txt.

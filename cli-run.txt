@@ -1,0 +1,27 @@
+Updating plugins...
+
+✗ owner/demo (failed)
+  Error: Cannot safely refresh the cached plugin (ref-mismatch).
+- ./local (skipped)
+
+Update complete: 0 updated, 1 skipped, 1 failed
+Updating plugin: owner/demo...
+
+✗ owner/demo (failed)
+  Error: Could not refresh and verify the cached plugin. Retry the update.
+
+Update complete: 0 updated, 0 skipped, 1 failed
+Updating plugin: owner/demo...
+
+
+Updating workspace...
+
+✓ Plugin: owner/demo (scope: project)
+  codex: 1 skill
+✓ Plugin: ./local (scope: project)
+✓ owner/demo (updated)
+
+Update complete: 1 updated, 0 skipped, 0 failed
+owner/demo (project)  Up to date  be6960ad
+1 up-to-date
+v2

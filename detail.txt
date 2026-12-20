@@ -1,0 +1,39 @@
+Screenshot:
+┌  allagents v1.29.4
+│
+◇  Workspace ──────────╮
+│                      │
+│  Workspace: .        │
+│  Project plugins: 2  │
+│  User plugins: 0     │
+│  Marketplaces: 0     │
+│  Update: up to date  │
+│                      │
+├──────────────────────╯
+│
+◇  What would you like to do?
+│  Plugins
+│
+◇  Plugins
+│  local
+│
+◇  Source ──╮
+│           │
+│  ./local  │
+│           │
+├───────────╯
+│
+◇  Contents ──────────╮
+│                     │
+│  Includes: 1 skill  │
+│                     │
+├─────────────────────╯
+│
+◆  Plugin: local [project] · file codex
+│  ● Browse skills
+│  ○ Auto-enable new skills: ON
+│  ○ Update
+│  ○ Remove
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

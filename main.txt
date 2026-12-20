@@ -1,0 +1,23 @@
+Screenshot:
+┌  allagents v1.29.4
+│
+◇  Workspace ──────────╮
+│                      │
+│  Workspace: .        │
+│  Project plugins: 2  │
+│  User plugins: 0     │
+│  Marketplaces: 0     │
+│  Update: up to date  │
+│                      │
+├──────────────────────╯
+│
+◆  What would you like to do?
+│  ● Workspace
+│  ○ Plugins
+│  ○ Skills
+│  ○ Clients
+│  ○ MCP Servers
+│  ○ Marketplaces
+│  ○ Exit
+│  ↑/↓ to navigate • Enter: confirm
+└

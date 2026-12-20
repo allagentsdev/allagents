@@ -1,0 +1,40 @@
+Screenshot:
+│  Plugins
+│
+◇  Plugins
+│  local
+│
+◇  Source ──╮
+│           │
+│  ./local  │
+│           │
+├───────────╯
+│
+◇  Contents ──────────╮
+│                     │
+│  Includes: 1 skill  │
+│                     │
+├─────────────────────╯
+│
+◇  Plugin: local [project] · file codex
+│  Auto-enable new skills: ON
+│
+◇  Updated
+│
+◇  Updated ─────────────────────╮
+│                               │
+│  Auto-enable new skills: OFF  │
+│                               │
+├───────────────────────────────╯
+│
+■  Plugin: local [project] · file codex
+│  Browse skills
+│
+│
+◆  Plugins
+│  ● + Add plugin
+│  ○ local
+│  ○ local
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

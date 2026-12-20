@@ -1,0 +1,23 @@
+Screenshot:
+┌  allagents v1.29.4
+│
+◇  Workspace ──────────╮
+│                      │
+│  Workspace: .        │
+│  Project plugins: 2  │
+│  User plugins: 0     │
+│  Marketplaces: 0     │
+│  Update: up to date  │
+│                      │
+├──────────────────────╯
+│
+◇  What would you like to do?
+│  Plugins
+│
+◆  Plugins
+│  ● + Add plugin
+│  ○ local
+│  ○ local
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

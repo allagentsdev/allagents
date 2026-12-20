@@ -1,0 +1,9 @@
+version: 2
+repositories: []
+clients: [codex]
+plugins:
+  - source: ./local
+    skills: [alpha]
+  - source: ./local
+    skills:
+      - beta

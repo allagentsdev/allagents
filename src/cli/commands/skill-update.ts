@@ -12,7 +12,7 @@ import type {
   SkillUpdateUnit,
   SkillUpdateUnitExecution,
 } from '../../core/skill-update.js';
-import { parseGitHubSource } from '../../utils/git-source.js';
+import { gitHubCompareUrl } from '../../utils/git-source.js';
 import { formatPluginSource } from '../../utils/plugin-path.js';
 import { buildDescription } from '../help.js';
 import { isJsonMode, jsonOutput } from '../json-output.js';
@@ -171,11 +171,7 @@ function revisions(unit: SkillUpdateUnit) {
     )?.sha;
     const from = node.currentSha;
     if (!to || to === from) return [];
-    const github = parseGitHubSource(node.remoteUrl);
-    const compareUrl =
-      github && [from, to].every((sha) => /^[a-f0-9]{40,64}$/.test(sha))
-        ? `https://github.com/${github.owner}/${github.repo}/compare/${from}..${to}`
-        : undefined;
+    const compareUrl = gitHubCompareUrl(node.remoteUrl, from, to);
     return [{ from, to, compareUrl }];
   });
 }

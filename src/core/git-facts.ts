@@ -340,7 +340,9 @@ export async function checkRepositoryHealth(
       }
     }
 
+    // Ordinary git status can refresh the index on disk during a read-only check.
     const worktree = await git.raw([
+      '--no-optional-locks',
       'status',
       '--porcelain',
       '--untracked-files=all',

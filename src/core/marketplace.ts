@@ -12,6 +12,7 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { getHomeDir } from '../constants.js';
+import type { MarketplacePluginEntry } from '../models/marketplace-manifest.js';
 import type { PluginComponents, PluginComponentPolicy } from '../models/plugin-components.js';
 import {
   parseMarketplaceManifest,
@@ -213,11 +214,11 @@ function getManagedMarketplacePath(
 }
 
 /**
- * Local marketplaces are user-owned, but a filesystem root or the user's
- * entire home directory is too broad to be a marketplace boundary.
+ * A filesystem root or the user's entire home directory is too broad to
+ * inspect as a plugin or marketplace.
  */
-function isUnsafeLocalMarketplacePath(marketplacePath: string): boolean {
-  const resolvedPath = canonicalizeExistingPath(marketplacePath);
+export function isUnsafePluginRoot(path: string): boolean {
+  const resolvedPath = canonicalizeExistingPath(path);
   const homePath = canonicalizeExistingPath(getHomeDir());
   return isFilesystemRoot(resolvedPath) || resolvedPath === homePath;
 }
@@ -349,7 +350,7 @@ export function getMarketplaceAccessError(
   registryKey = marketplace.name,
 ): string | undefined {
   if (marketplace.source.type === 'local') {
-    return isUnsafeLocalMarketplacePath(marketplace.path)
+    return isUnsafePluginRoot(marketplace.path)
       ? `Refused to access overly broad local marketplace path: ${marketplace.path}`
       : undefined;
   }
@@ -876,7 +877,7 @@ export async function addMarketplace(
   } else {
     // Local directories are user-owned. Verify them without moving or deleting.
     marketplacePath = parsed.location;
-    if (isUnsafeLocalMarketplacePath(marketplacePath)) {
+    if (isUnsafePluginRoot(marketplacePath)) {
       return {
         success: false,
         error: `Local marketplace source must be a specific directory, not a filesystem root or the user's home directory: ${marketplacePath}`,
@@ -1881,6 +1882,12 @@ export function parsePluginSpec(spec: string): {
   };
 }
 
+function pluginMarketplaceLocation({ owner, repo, marketplaceName }: NonNullable<ReturnType<typeof parsePluginSpec>>) {
+  if (owner && repo) return `${owner}/${repo}`;
+  const source = parseMarketplaceSource(marketplaceName);
+  return source?.type === 'github' ? source.location : undefined;
+}
+
 /**
  * Resolve a plugin@marketplace spec to a local path
  * Supports:
@@ -1913,6 +1920,9 @@ export async function resolvePluginSpec(
   marketplace: string;
   plugin: string;
   components?: PluginComponents;
+  /** Actual checkout can differ from the marketplace for forwarded plugins. */
+  checkoutPath: string;
+  marketplaceEntry?: MarketplacePluginEntry;
 } | null> {
   const parsed = parsePluginSpec(spec);
   if (!parsed) {
@@ -1928,7 +1938,7 @@ export async function resolvePluginSpec(
   if (!marketplacePath) {
     const registration = await findMarketplaceRegistration(
       marketplaceName,
-      undefined,
+      options.marketplaceNameOverride ? undefined : pluginMarketplaceLocation(parsed),
       options.workspacePath,
     );
     if (!registration) {
@@ -1964,6 +1974,8 @@ export async function resolvePluginSpec(
         if (existsSync(resolvedPath)) {
           return {
             path: resolvedPath,
+            checkoutPath: marketplacePath,
+            marketplaceEntry: pluginEntry,
             marketplace: marketplaceName,
             plugin: parsed.plugin,
             components: resolvePluginComponents(resolvedPath, pluginEntry, options.componentPolicy),
@@ -1981,6 +1993,8 @@ export async function resolvePluginSpec(
           if (!existsSync(pluginPath)) return null;
           return {
             path: pluginPath,
+            checkoutPath: fetchResult.cachePath,
+            marketplaceEntry: pluginEntry,
             marketplace: marketplaceName,
             plugin: parsed.plugin,
             components: resolvePluginComponents(pluginPath, pluginEntry, options.componentPolicy),
@@ -2000,15 +2014,18 @@ export async function resolvePluginSpec(
     return null;
   }
 
+  const marketplaceEntry = {
+    name: parsed.plugin,
+    description: parsed.plugin,
+    source: pluginPath,
+  };
   return {
     path: pluginPath,
+    checkoutPath: marketplacePath,
+    marketplaceEntry,
     marketplace: marketplaceName,
     plugin: parsed.plugin,
-    components: resolvePluginComponents(pluginPath, {
-      name: parsed.plugin,
-      description: parsed.plugin,
-      source: pluginPath,
-    }, options.componentPolicy),
+    components: resolvePluginComponents(pluginPath, marketplaceEntry, options.componentPolicy),
   };
 }
 
@@ -2242,13 +2259,7 @@ export async function resolvePluginSpecWithAutoRegister(
 
   // Check if the marketplace is already registered by its declared name or by
   // the canonical source identity shared with marketplace registration.
-  const parsedMarketplaceSource = parseMarketplaceSource(marketplaceName);
-  const sourceLocation =
-    owner && repo
-      ? `${owner}/${repo}`
-      : parsedMarketplaceSource?.type === 'github'
-        ? parsedMarketplaceSource.location
-        : undefined;
+  const sourceLocation = pluginMarketplaceLocation(parsed);
   let registration = await findMarketplaceRegistration(
     marketplaceName,
     sourceLocation,

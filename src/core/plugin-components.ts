@@ -100,7 +100,7 @@ function firstExisting(root: string, candidates: readonly string[], exclude?: st
   return undefined;
 }
 
-function selectPluginManifest(root: string): { path: string; manifest: Record<string, unknown> } | 'portable' | undefined {
+export function selectPluginManifest(root: string): { path: string; manifest: Record<string, unknown> } | 'portable' | undefined {
   let unsupported: UnsupportedPortableSchemaError | undefined;
   let portable = false;
   for (const candidate of PLUGIN_MANIFEST_PATHS) {

@@ -57,7 +57,7 @@ import {
   WORKSPACE_CONFIG_FILE,
   getHomeDir,
 } from '../../../constants.js';
-import { getPluginSource, type ClientEntry, type PluginEntry } from '../../../models/workspace-config.js';
+import { getEffectivePluginSource, getPluginSource, pluginUsesNativeInstall, type ClientEntry, type PluginEntry } from '../../../models/workspace-config.js';
 import { findHostById, mcpClientIdsForScope } from '../../../models/client-mapping.js';
 import { readPluginMcpConfig } from '../../../core/vscode-mcp.js';
 import type { TuiContext } from '../context.js';
@@ -86,7 +86,9 @@ import {
   type InstallScope,
 } from '../../install-target.js';
 import { createClackInstallTargetPromptPort } from '../install-target-prompts.js';
-import { formatPluginSource, getPluginDisplayName } from '../../../utils/plugin-path.js';
+import { formatPluginSource, getPluginDisplayName, isRemotePluginSource } from '../../../utils/plugin-path.js';
+import { inspectFilePlugin, pluginInspectionLines } from '../../plugin-inspection.js';
+import { checkDeclaredPlugin, formatPluginCheck } from '../../plugin-check.js';
 import { getPluginPresentation } from '../plugin-display.js';
 
 const { select, text, confirm, multiselect, autocomplete } = p;
@@ -665,10 +667,12 @@ function describePluginInstall(
   entry: PluginEntry,
   clients: ClientEntry[],
   scope: 'project' | 'user',
-): { clients: string; methods: string } {
+) {
   const plan = buildPluginSyncPlans([entry], clients, scope).plans[0];
-  if (!plan) return { clients: '', methods: '' };
+  if (!plan) return { clients: '', methods: '', file: false, native: false };
   return {
+    file: plan.clients.length > 0,
+    native: pluginUsesNativeInstall(entry, clients),
     clients: [...new Set([...plan.nativeClients, ...plan.clients])]
       .map((client) => findHostById(client)?.name ?? client).join(', '),
     methods: [
@@ -755,26 +759,6 @@ export async function runPlugins(context: TuiContext, cache?: TuiCache): Promise
     const message = error instanceof Error ? error.message : String(error);
     p.note(message, 'Error');
   }
-}
-
-/**
- * Determine the current skills mode for a plugin.
- * Returns 'allowlist' if the plugin uses an explicit skill list,
- * or 'blocklist' if it uses exclude or has no skills config.
- */
-async function getPluginSkillsMode(
-  pluginSource: string,
-  scope: 'project' | 'user',
-  workspacePath: string,
-): Promise<'allowlist' | 'blocklist'> {
-  const effectivePath = scope === 'user' ? getHomeDir() : workspacePath;
-  const allSkills = await getAllSkillsFromPlugins(effectivePath);
-  const pluginSkills = allSkills.filter((s) => s.pluginSource === pluginSource);
-  const first = pluginSkills[0];
-  if (first && first.pluginSkillsMode === 'allowlist') {
-    return 'allowlist';
-  }
-  return 'blocklist';
 }
 
 interface PluginMcpSelection {
@@ -910,25 +894,33 @@ async function runPluginDetail(
   cache?: TuiCache,
 ): Promise<void> {
   let mcpSelection: PluginMcpSelection | null | undefined;
+  let lastContents = '';
   p.note(terminalSafe(pluginSource), 'Source');
 
   while (true) {
     const workspacePath = context.workspacePath ?? process.cwd();
-    const native = (await getNativePluginSources(
-      scope === 'user' ? getHomeDir() : workspacePath,
-      scope,
-    )).has(pluginSource);
-    const currentMode = native
-      ? null
-      : await getPluginSkillsMode(pluginSource, scope, workspacePath);
+    const config = await getPluginConfiguration(scope, workspacePath);
+    const entry = config?.plugins[index];
+    if (!config || !entry || getPluginSource(entry) !== pluginSource) {
+      cache?.invalidate();
+      p.note('The plugin declaration changed. Select it again.', 'Plugins');
+      return;
+    }
+    const { methods: install, file, native } = describePluginInstall(entry, config.clients, scope);
+    const effectiveSpec = getEffectivePluginSource(entry);
+    const canCheck = file && (isRemotePluginSource(effectiveSpec) || isPluginSpec(effectiveSpec));
+    const currentMode = typeof entry !== 'string' && Array.isArray(entry.skills)
+      ? 'allowlist' : 'blocklist';
     if (mcpSelection === undefined) {
       mcpSelection = await getPluginMcpSelection(pluginSource, scope, workspacePath, index);
     }
-    const config = await getPluginConfiguration(scope, workspacePath);
-    const entry = config?.plugins[index];
-    const install = config && entry && getPluginSource(entry) === pluginSource
-      ? describePluginInstall(entry, config.clients, scope).methods
-      : '';
+    if (file) {
+      const facts = await inspectFilePlugin(entry, config, scope, workspacePath);
+      const lines = pluginInspectionLines(facts);
+      const contents = lines.join('\n');
+      if (contents && contents !== lastContents) p.note(contents, native ? 'File installation' : 'Contents');
+      lastContents = contents;
+    }
     const autoEnableLabel = currentMode === 'allowlist'
       ? 'Auto-enable new skills: OFF'
       : 'Auto-enable new skills: ON';
@@ -945,6 +937,7 @@ async function runPluginDetail(
         ...(!native
           ? [{ label: autoEnableLabel, value: 'toggle_auto_enable' as const }]
           : []),
+        ...(canCheck ? [{ label: 'Check for updates', value: 'check' as const }] : []),
         { label: 'Update', value: 'update' as const },
         { label: 'Remove', value: 'remove' as const },
         { label: 'Back', value: 'back' as const },
@@ -1027,6 +1020,25 @@ async function runPluginDetail(
 
       const newMode = currentMode === 'allowlist' ? 'ON' : 'OFF';
       p.note(`Auto-enable new skills: ${newMode}`, 'Updated');
+      continue;
+    }
+
+    if (action === 'check') {
+      const updateContext = new UpdateContext();
+      const spinner = p.spinner();
+      spinner.start(`Checking ${name}`);
+      try {
+        const result = await checkDeclaredPlugin({
+          spec: pluginSource, effectiveSpec, scope, configIndex: index, workspacePath, file, native,
+        }, updateContext);
+        spinner.stop(result.status === 'failed' ? 'Check failed' : 'Check complete');
+        p.note(formatPluginCheck(result), name);
+      } catch (error) {
+        spinner.stop('Check failed');
+        p.note(terminalSafe(error instanceof Error ? error.message : error), 'Error');
+      } finally {
+        updateContext.dispose();
+      }
       continue;
     }
 

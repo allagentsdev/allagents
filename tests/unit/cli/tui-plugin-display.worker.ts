@@ -81,6 +81,9 @@ test('a URL-installed skill shows its name and origin while details retain the e
   expect(item?.hint).not.toContain('https://');
   expect(updateSelectMock.mock.calls.some(([options]) => options.message.startsWith('Skill: write-naturally [project]'))).toBe(true);
   expect(updateNoteMock.mock.calls).toContainEqual([source, 'Source']);
+  expect(updateNoteMock.mock.calls).toContainEqual(['Includes: 1 skill', 'Contents']);
+  expect(updateSelectMock.mock.calls.find(([options]) => options.message.startsWith('Skill:'))?.[0].options)
+    .toContainEqual({ label: 'Check for updates', value: 'check' });
   expect(updateSelectMock.mock.calls.filter(([options]) => options.message === 'Plugins')).toHaveLength(2);
   expect(await readFile(path, 'utf8')).toBe(before);
 });

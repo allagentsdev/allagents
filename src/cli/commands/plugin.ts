@@ -7,7 +7,6 @@ import {
   updateMarketplace,
   listMarketplacePlugins,
   findMarketplace,
-  findMarketplaceRegistration,
   parsePluginSpec,
   isPluginSpec,
   getAllagentsDir,
@@ -18,7 +17,6 @@ import {
   loadRegistryFromPath,
   type ScopedMarketplaceEntry,
   getMarketplaceOverrides,
-  getMarketplaceAccessError,
 } from '../../core/marketplace.js';
 import {
   buildPluginSyncPlans,
@@ -57,7 +55,7 @@ import {
   getWorkspaceStatus,
   type NativePluginStatus,
 } from '../../core/status.js';
-import { parseMarketplaceManifest } from '../../utils/marketplace-manifest-parser.js';
+import { checkDeclaredPlugin, type DeclaredPluginCheck, formatPluginCheck, pluginCheckDeps } from '../plugin-check.js';
 import { isJsonMode, jsonOutput } from '../json-output.js';
 import { syncUserWorkspace, syncProjectWorkspace, type CliSyncOptions } from '../project-sync.js';
 import { terminalSafe } from '../terminal-output.js';
@@ -74,8 +72,10 @@ import {
   pluginValidateMeta,
   pluginInstallMeta,
   pluginUninstallMeta,
+  pluginCheckMeta,
   pluginUpdateMeta,
 } from '../metadata/plugin.js';
+import { inspectFilePlugin, pluginInspectionLines, type PluginInspection } from '../plugin-inspection.js';
 import { skillsCmd } from './plugin-skills.js';
 import {
   formatMcpResult,
@@ -98,7 +98,6 @@ import {
   formatPluginSource,
   getPluginDisplayName,
   isRemotePluginSource,
-  parseRemotePluginSource,
   normalizePluginPath,
 } from '../../utils/plugin-path.js';
 import {
@@ -870,7 +869,12 @@ const pluginListCmd = command({
   handler: async () => {
     try {
 
-      const pluginClients = new Map<string, string[]>();
+      const declarations = new Map<string, {
+        clients: string[];
+        entry: PluginEntry;
+        config: WorkspaceConfig;
+        multiple: boolean;
+      }>();
 
       function sourceKey(
         source: string,
@@ -903,7 +907,16 @@ const pluginListCmd = command({
             scope,
           );
           for (const plan of plans) {
-            pluginClients.set(sourceKey(plan.source, scope), plan.clients);
+            const entry = config.plugins[plan.configurationIndex];
+            if (!entry || !plan.clients.length) continue;
+            const key = sourceKey(plan.source, scope);
+            const previous = declarations.get(key);
+            if (previous) {
+              previous.clients = [...new Set([...previous.clients, ...plan.clients])];
+              previous.multiple = true;
+            } else {
+              declarations.set(key, { clients: plan.clients, entry, config, multiple: false });
+            }
           }
         } catch {
           // Invalid configs are handled by commands that modify or sync them.
@@ -951,6 +964,7 @@ const pluginListCmd = command({
         fileClients: string[];
         nativeClients: string[];
         nativeResources: NativePluginStatus[];
+        inspection?: PluginInspection;
       }
       const merged = new Map<string, MergedPlugin>();
 
@@ -959,7 +973,7 @@ const pluginListCmd = command({
           ? marketplaceKey(plugin.name, plugin.marketplace, plugin.scope)
           : sourceKey(plugin.effectiveSpec, plugin.scope);
         const clients =
-          pluginClients.get(sourceKey(plugin.effectiveSpec, plugin.scope)) ?? [];
+          declarations.get(sourceKey(plugin.effectiveSpec, plugin.scope))?.clients ?? [];
         const existing = merged.get(key);
         if (existing) {
           for (const client of clients) {
@@ -1067,6 +1081,15 @@ const pluginListCmd = command({
       }
 
       const plugins = [...merged.values()];
+      for (const plugin of plugins) {
+        const declaration = declarations.get(sourceKey(plugin.effectiveSpec, plugin.scope));
+        if (!declaration) continue;
+        plugin.inspection = await inspectFilePlugin(
+          declaration.entry, declaration.config, plugin.scope, process.cwd(),
+        );
+        // One merged row can cover different component selections per client.
+        if (declaration.multiple) delete plugin.inspection.components;
+      }
 
       if (isJsonMode()) {
         jsonOutput({
@@ -1079,6 +1102,7 @@ const pluginListCmd = command({
               marketplace: p.marketplace,
               scope: p.scope,
               kind: p.kind,
+              ...p.inspection,
               ...(p.fileClients.length > 0 && { clients: p.fileClients }),
               ...(p.nativeClients.length > 0 && { nativeClients: p.nativeClients }),
               ...(p.nativeResources.length > 0 && {
@@ -1127,6 +1151,9 @@ const pluginListCmd = command({
             ...p.fileClients,
           ];
           console.log(`    Clients: ${parts.join(', ')}`);
+        }
+        if (p.inspection) {
+          for (const line of pluginInspectionLines(p.inspection)) console.log(`    ${line}`);
         }
         for (const nativeResource of p.nativeResources) {
           console.log(
@@ -1590,25 +1617,14 @@ const pluginUninstallCmd = command({
 
 type PluginUpdateEntry = Pick<InstalledPluginInfo, 'spec' | 'effectiveSpec' | 'scope'> & { configIndex: number };
 
-function pluginUpdateSource(entry: PluginUpdateEntry): string {
-  // Preserve direct HTTPS update routing when object-ref normalization produces
-  // the legacy GitHub shorthand used for declaration and cache identity.
-  if (entry.spec.startsWith('https://github.com/') && !entry.effectiveSpec.startsWith('https://github.com/')) {
-    const ref = parseRemotePluginSource(entry.effectiveSpec)?.branch;
-    if (ref) return `${entry.spec}#ref=${encodeURIComponent(ref)}`;
-  }
-  return entry.effectiveSpec;
-}
+const pluginSelection = {
+  plugin: positional({ type: optional(string), displayName: 'plugin' }),
+  scope: option({ type: optional(string), long: 'scope', short: 's', description: 'Installation scope: "project" (default), "user", or "all"' }),
+};
 
-const pluginUpdateCmd = command({
-  name: 'update',
-  description: buildDescription(pluginUpdateMeta),
-  args: {
-    yes: flag({ long: 'yes', short: 'y', description: 'Approve legacy VS Code repository write-back without prompting' }),
-    plugin: positional({ type: optional(string), displayName: 'plugin' }),
-    scope: option({ type: optional(string), long: 'scope', short: 's', description: 'Installation scope: "project" (default), "user", or "all"' }),
-  },
-  handler: async ({ plugin, scope, yes }) => {
+function pluginHandler(action: 'check' | 'update') {
+  return async ({ plugin, scope, yes = false }: { plugin: string | undefined; scope: string | undefined; yes?: boolean }) => {
+    const commandName = `plugin ${action}`;
     const updateContext = new UpdateContext();
     const jsonMode = isJsonMode();
     const progressiveOutput = Boolean(process.stdout.isTTY) && !jsonMode;
@@ -1681,13 +1697,39 @@ const pluginUpdateCmd = command({
         : pluginsToUpdate;
 
       if (plugin && toUpdate.length === 0) {
-        const error = `Plugin not found: ${plugin}`;
-        if (jsonMode) {
-          jsonOutput({ success: false, command: 'plugin update', error });
-          process.exit(1);
+        assertPluginSourceNoCredentials(plugin);
+        throw new Error(`Plugin not found: ${plugin}`);
+      }
+
+      if (action === 'check') {
+        const results: DeclaredPluginCheck[] = [];
+        const summary = { available: 0, 'up-to-date': 0, local: 0, unknown: 0, failed: 0 };
+        for (const entry of toUpdate) {
+          const config = configs[entry.scope];
+          if (!config) continue;
+          const { plans, errors } = buildPluginSyncPlans(
+            [config.plugins[entry.configIndex] ?? entry.spec], config.clients, entry.scope,
+          );
+          const file = Boolean(plans[0]?.clients.length);
+          const native = Boolean(plans[0]?.nativeClients.length);
+          const result: DeclaredPluginCheck = errors.length
+            ? { plugin: entry.spec, scope: entry.scope, configIndex: entry.configIndex, file, native, status: 'failed', error: errors.join('; ') }
+            : await checkDeclaredPlugin({ ...entry, workspacePath: process.cwd(), file, native }, updateContext);
+          results.push(result);
+          summary[result.status]++;
+          if (!jsonMode) {
+            console.log(`${terminalSafe(formatPluginSource(entry.effectiveSpec))} (${entry.scope})  ${formatPluginCheck(result)}`);
+          }
         }
-        console.error(`Error: ${error}`);
-        process.exit(1);
+        if (jsonMode) {
+          jsonOutput({ success: !summary.failed, command: commandName, data: { results, summary } });
+        } else {
+          console.log(results.length
+            ? Object.entries(summary).filter(([, count]) => count > 0).map(([key, count]) => `${count} ${key}`).join(', ')
+            : 'No plugins to check.');
+        }
+        if (summary.failed) process.exitCode = 1;
+        return;
       }
 
       if (toUpdate.length === 0) {
@@ -1745,11 +1787,7 @@ const pluginUpdateCmd = command({
         const workspacePath =
           pluginScope === 'project' ? process.cwd() : undefined;
         return {
-          parsePluginSpec,
-          getMarketplaceRegistration: (name: string, sourceLocation?: string) =>
-            findMarketplaceRegistration(name, sourceLocation, workspacePath),
-          validateMarketplaceAccess: getMarketplaceAccessError,
-          parseMarketplaceManifest,
+          ...pluginCheckDeps(workspacePath),
           updateMarketplace: (name: string) =>
             updateMarketplace(name, workspacePath, {}, updateContext),
         };
@@ -1804,7 +1842,7 @@ const pluginUpdateCmd = command({
         checks.set(
           key,
           await checkPluginUpdate(
-            pluginUpdateSource(entry),
+            entry.effectiveSpec,
             depsByScope[entry.scope],
             updateContext,
           ),
@@ -1864,7 +1902,7 @@ const pluginUpdateCmd = command({
         } else {
           announceDeclaration(entry);
           result = await applyPluginUpdate(
-            pluginUpdateSource(entry),
+            entry.effectiveSpec,
             depsByScope[pluginScope],
             updateContext,
           );
@@ -1988,17 +2026,34 @@ const pluginUpdateCmd = command({
     } catch (error) {
       if (error instanceof Error) {
         if (jsonMode) {
-          jsonOutput({ success: false, command: 'plugin update', error: error.message });
+          jsonOutput({ success: false, command: commandName, error: error.message });
           process.exit(1);
         }
-        console.error(`Error: ${error.message}`);
+        console.error(`Error: ${terminalSafe(error.message)}`);
         process.exit(1);
       }
       throw error;
     } finally {
       updateContext.dispose();
     }
+  };
+}
+
+const pluginCheckCmd = command({
+  name: 'check',
+  description: buildDescription(pluginCheckMeta),
+  args: pluginSelection,
+  handler: pluginHandler('check'),
+});
+
+const pluginUpdateCmd = command({
+  name: 'update',
+  description: buildDescription(pluginUpdateMeta),
+  args: {
+    yes: flag({ long: 'yes', short: 'y', description: 'Approve legacy VS Code repository write-back without prompting' }),
+    ...pluginSelection,
   },
+  handler: pluginHandler('update'),
 });
 
 // =============================================================================
@@ -2011,6 +2066,7 @@ export const pluginCmd = conciseSubcommands({
   cmds: {
     install: pluginInstallCmd,
     uninstall: pluginUninstallCmd,
+    check: pluginCheckCmd,
     update: pluginUpdateCmd,
     marketplace: marketplaceCmd,
     list: pluginListCmd,

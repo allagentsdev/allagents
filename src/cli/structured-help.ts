@@ -25,6 +25,7 @@ import {
   pluginInstallMeta,
   pluginListMeta,
   pluginUninstallMeta,
+  pluginCheckMeta,
   pluginUpdateMeta,
   pluginValidateMeta,
 } from './metadata/plugin.js';
@@ -99,6 +100,7 @@ const registeredCommands: RegisteredCommand[] = [
   { command: 'mcp update', meta: mcpUpdateMeta },
   { command: 'plugin install', meta: pluginInstallMeta },
   { command: 'plugin uninstall', meta: pluginUninstallMeta },
+  { command: 'plugin check', meta: pluginCheckMeta },
   { command: 'plugin update', meta: pluginUpdateMeta },
   { command: 'plugin marketplace list', meta: marketplaceListMeta },
   { command: 'plugin marketplace add', meta: marketplaceAddMeta },

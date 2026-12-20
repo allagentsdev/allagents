@@ -289,7 +289,7 @@ function repositoryFacts(
     'config --get-all remote.origin.url': 'git@github.com:Acme/Tools.git\n',
     'rev-parse HEAD': `${SHA_A}\n`,
     'symbolic-ref --quiet --short HEAD': 'main\n',
-    'status --porcelain --untracked-files=all': '',
+    '--no-optional-locks status --porcelain --untracked-files=all': '',
     ...overrides,
   };
   const raw = mock(async (args: string[]) => {
@@ -343,13 +343,13 @@ describe('checkRepositoryHealth', () => {
       ['config', '--get-all', 'remote.origin.url'],
       ['rev-parse', 'HEAD'],
       ['symbolic-ref', '--quiet', '--short', 'HEAD'],
-      ['status', '--porcelain', '--untracked-files=all'],
+      ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'],
     ]);
   });
 
   it('rejects tracked or untracked dirtiness', async () => {
     const facts = repositoryFacts({
-      'status --porcelain --untracked-files=all': '?? scratch.txt\n',
+      '--no-optional-locks status --porcelain --untracked-files=all': '?? scratch.txt\n',
     });
 
     await expect(

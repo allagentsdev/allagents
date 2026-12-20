@@ -24,6 +24,7 @@ import {
   skillsAddMeta,
   skillsRemoveMeta,
   skillsSearchMeta,
+  skillsCheckMeta,
   skillsUpdateMeta,
 } from '../../../src/cli/metadata/plugin-skills.js';
 import type { AgentCommandMeta } from '../../../src/cli/help.js';
@@ -47,13 +48,14 @@ const allCommands: AgentCommandMeta[] = [
   skillsAddMeta,
   skillsRemoveMeta,
   skillsSearchMeta,
+  skillsCheckMeta,
   skillsUpdateMeta,
   updateMeta,
 ];
 
 describe('agent command metadata', () => {
-  test('contains exactly 20 commands', () => {
-    expect(allCommands.length).toBe(20);
+  test('contains exactly 21 commands', () => {
+    expect(allCommands.length).toBe(21);
   });
 
   test('all expected commands are present', () => {
@@ -72,6 +74,7 @@ describe('agent command metadata', () => {
       'plugin validate',
       'self update',
       'skill add',
+      'skill check',
       'skill list',
       'skill remove',
       'skill search',

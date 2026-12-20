@@ -325,6 +325,7 @@ allagents plugin marketplace update [name]
 allagents skill list [--scope <scope>]
 allagents skill remove <skill> [--plugin <plugin>] [--scope <scope>]
 allagents skill add <skill> [--from <source>] [--plugin <plugin>] [--scope <scope>] [--client <clients>] [--yes]
+allagents skill check [skill...] [--scope <scope>]
 allagents skill update [skill...] [--scope <scope>] [--yes]
 ```
 
@@ -629,6 +630,22 @@ allagents skill add brainstorming --plugin superpowers
 
 After enabling, the skill is removed from `disabledSkills` and sync is run to restore it.
 
+### skill check
+
+Review upstream changes before updating. This command uses the same source selection and temporary checkouts as `skill update`. It never prompts, advances a cached checkout, edits the workspace or syncs clients.
+
+```bash
+allagents skill check
+allagents skill check code-review --scope user
+allagents --json skill check --scope all
+```
+
+The default scope is `project` when a project config exists and `user` otherwise. Selecting a skill checks all enabled siblings that share its source. The report shows earlier and upstream Git revisions with comparison links for GitHub. Each revision covers the repository. Each skill comparison covers its committed directory, including supporting files. A root skill covers its whole Git directory. Local edits to client copies are outside this comparison.
+
+JSON groups `changed`, `unchanged`, `deleted` and `available` skills by source in `data.results`. Each result includes `revisions` and `blockedByOutOfScope`. An available skill is a newly discovered upstream path compared with the cached revision. Existing disabled paths and explicit exclusions are omitted. Checking does not enable skills. During an update, existing workspace selection rules still determine what gets installed.
+
+Local sources appear in `data.skippedLocalSources`. A successful check exits 0 even when updates are available. Inspection failures exit 1 and invalid scopes or unmatched skill selectors exit 2.
+
 ### skill update
 
 Check installed remote skills for upstream changes, update surviving skills, and safely reconcile skills that were deleted upstream.
@@ -650,9 +667,9 @@ allagents --json skill update --scope project
 
 When the direct command writes to a TTY, it first appends
 `Checking skills from source: ...` for each physical source. After preflight,
-it reports how many installed skill updates were found, then prints
+it counts changed skills that can be applied, then prints
 `Updating <skill>…` and the settled result for each skill that enters apply
-work. Sources retained or rejected before mutation never show an update-start
+work. Unchanged skills are listed separately. Newly available upstream skills are shown without changing selection rules. Sources retained or rejected before mutation never show an update-start
 line. JSON and redirected human output stay one-shot: JSON remains one
 document, and human results remain batched until the update finishes.
 
@@ -672,14 +689,14 @@ With `--json`, each physical source result has one of these statuses:
 
 | Status | Meaning |
 |------|-------------|
-| `updated` | The source advanced and surviving skills were synced; no deletion was required. |
+| `updated` | The source was reconciled successfully, including when the cached revision was already current. See `skillCounts` for actual changes. |
 | `removed` | Confirmed deleted skills were removed and surviving skills were updated. |
 | `retained` | Deleted local copies were kept, so the complete shared source was left unchanged. |
 | `skipped` | A physical update unit was intentionally skipped without an operational failure. |
 | `failed` | Preflight, transaction, or offline sync failed for this source. Independent sources may still succeed. |
 | `cancelled` | Confirmation was cancelled before any changes were made. |
 
-Local plugin sources are listed separately in `data.skippedLocalSources`. The JSON summary reports per-skill `updated`, `removed`, and `retained` counts plus physical-source `skipped`, `failed`, and `cancelled` counts. Usage errors exit with status 2, operational failures with status 1, and safe retained/skipped results with status 0.
+Local plugin sources are listed separately in `data.skippedLocalSources`. Each result includes `available` for new upstream paths and `skillCounts.unchanged` when nonzero. The JSON summary reports per-skill `updated`, `unchanged`, `removed`, and `retained` counts plus physical-source `skipped`, `failed`, and `cancelled` counts. Usage errors exit with status 2, operational failures with status 1, and safe retained/skipped results with status 0.
 
 :::tip
 `allagents skill ...` is the canonical singular form. The plural alias

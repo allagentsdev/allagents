@@ -117,7 +117,7 @@ import {
 } from '../metadata/plugin-skills.js';
 import { removeInstalledSkill } from '../skill-removal.js';
 import { hasProjectSkillConfig } from '../skill-update.js';
-import { skillUpdateCmd } from './skill-update.js';
+import { skillCheckCmd, skillUpdateCmd } from './skill-update.js';
 
 /**
  * Determine effective scope when no --scope flag is provided.
@@ -3448,6 +3448,7 @@ export const skillsCmd = conciseSubcommands({
     remove: removeCmd,
     add: addCmd,
     search: searchCmd,
+    check: skillCheckCmd,
     update: skillUpdateCmd,
   },
 });

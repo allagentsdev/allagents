@@ -29,6 +29,7 @@ export interface InstalledSkill {
   /** Exact config selector, retained to disambiguate duplicate leaf names. */
   selector?: string;
   enabled: boolean;
+  skillPath?: string;
 }
 
 export interface SkillUpdateInstallation {
@@ -42,6 +43,7 @@ export interface SkillUpdateInstallation {
   rootSubpath: string;
   nodes: CheckoutNode[];
   skills: InstalledSkill[];
+  excludedSkills?: string[];
   /** Marketplace lookup metadata used to resolve the new plugin root from the inspected manifest. */
   marketplace?: {
     nodeId: string;
@@ -53,6 +55,7 @@ export interface SkillUpdateInstallation {
 }
 
 export interface DiscoveredSkill {
+  unchanged?: boolean;
   name: string;
   subpath: string;
 }
@@ -99,6 +102,7 @@ export interface SkillUpdateUnitInput {
 }
 
 export interface SkillUpdateSkillImpact extends InstalledSkill {
+  unchanged?: boolean;
   installationId: string;
   scope: SkillUpdateScope;
   pluginName: string;
@@ -110,6 +114,7 @@ export interface SkillUpdateUnit extends SkillUpdateUnitInput {
   inspectedNodes: InspectedNodeRevision[];
   deleted: SkillUpdateSkillImpact[];
   survivors: SkillUpdateSkillImpact[];
+  available?: SkillUpdateSkillImpact[];
   /** Installations whose marketplace entry was authoritatively removed upstream. */
   removedInstallationIds: string[];
   blockedByOutOfScope: boolean;
@@ -241,6 +246,7 @@ export type SkillUpdateExecutionStatus =
   | 'cancelled';
 
 export interface SkillUpdateSkillCounts {
+  unchanged?: number;
   updated: number;
   removed: number;
   retained: number;
@@ -576,6 +582,7 @@ export async function buildSkillUpdatePreflight(
 
     const deleted: SkillUpdateSkillImpact[] = [];
     const survivors: SkillUpdateSkillImpact[] = [];
+    const available: SkillUpdateSkillImpact[] = [];
 
     if (inspection.outcome !== 'failed') {
       const inspectedByInstallation = new Map(
@@ -594,13 +601,27 @@ export async function buildSkillUpdatePreflight(
           continue;
         }
 
-        const available = new Set(
-          inspected.skills.map((skill) => skill.subpath),
+        const upstream = new Map(inspected.skills.map((skill) => [skill.subpath, skill]));
+        const current = entry.nodes.find((node) => node.id === entry.rootNodeId);
+        const sameRevision = current && inspection.nodes.some(
+          (node) => node.nodeId === current.id && node.sha === current.currentSha,
         );
         for (const skill of installed) {
-          (available.has(skill.subpath) ? survivors : deleted).push(
-            impact(entry, skill),
-          );
+          const next = upstream.get(skill.subpath);
+          const item = impact(entry, skill);
+          if (!next) deleted.push(item);
+          else {
+            if (next.unchanged ?? sameRevision) item.unchanged = true;
+            survivors.push(item);
+          }
+        }
+        if (!selectedScopes.has(entry.scope)) continue;
+        const known = new Set(entry.skills.map((skill) => skill.subpath));
+        const excluded = new Set(entry.excludedSkills);
+        for (const { name, subpath } of inspected.skills) {
+          if (!known.has(subpath) && !excluded.has(name) && !excluded.has(subpath)) {
+            available.push(impact(entry, { name, subpath, enabled: false }));
+          }
         }
       }
     }
@@ -627,6 +648,7 @@ export async function buildSkillUpdatePreflight(
       inspectedNodes: inspection.nodes,
       deleted: outcome === 'failed' ? [] : deleted,
       survivors: outcome === 'failed' ? [] : survivors,
+      ...(outcome !== 'failed' && available.length > 0 && { available }),
       removedInstallationIds:
         outcome === 'failed' ? [] : removedInstallationIds,
       blockedByOutOfScope,
@@ -663,9 +685,11 @@ function execution(
   status: SkillUpdateExecutionStatus,
   error?: string,
 ): SkillUpdateUnitExecution {
+  const applied = status === 'updated' || status === 'removed';
+  const unchanged = applied ? unit.survivors.filter((skill) => skill.unchanged).length : 0;
   const skillCounts: SkillUpdateSkillCounts = {
-    updated:
-      status === 'updated' || status === 'removed' ? unit.survivors.length : 0,
+    updated: applied ? unit.survivors.length - unchanged : 0,
+    ...(unchanged && { unchanged }),
     removed: status === 'removed' ? unit.deleted.length : 0,
     retained: status === 'retained' ? unit.deleted.length : 0,
   };

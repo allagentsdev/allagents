@@ -33,6 +33,7 @@ import {
   skillsListMeta,
   skillsRemoveMeta,
   skillsSearchMeta,
+  skillsCheckMeta,
   skillsUpdateMeta,
 } from './metadata/plugin-skills.js';
 import {
@@ -110,12 +111,14 @@ const registeredCommands: RegisteredCommand[] = [
   { command: 'plugin skills add', meta: skillsAddMeta },
   { command: 'plugin skills remove', meta: skillsRemoveMeta },
   { command: 'plugin skills search', meta: skillsSearchMeta },
+  { command: 'plugin skills check', meta: skillsCheckMeta },
   { command: 'plugin skills update', meta: skillsUpdateMeta },
   { command: 'skill list', meta: skillsListMeta },
   { command: 'resource list', meta: resourceListMeta },
   { command: 'skill add', meta: skillsAddMeta },
   { command: 'skill remove', meta: skillsRemoveMeta },
   { command: 'skill search', meta: skillsSearchMeta },
+  { command: 'skill check', meta: skillsCheckMeta },
   { command: 'skill update', meta: skillsUpdateMeta },
   { command: 'self update', meta: updateMeta },
   { command: 'profile install', meta: profileInstallMeta },

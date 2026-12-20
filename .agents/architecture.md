@@ -76,6 +76,12 @@ Synchronization results are surfaced by multiple entry points:
 
 Put shared formatting in `src/cli/format-sync.ts` rather than duplicating it at call sites. Keep JSON, redirected human output, and interactive TTY behavior as distinct contracts.
 
+Keep `skill check` on the inventory and preflight side of `skill update`. Compare
+committed skill directories before temporary checkout cleanup. Preserve all
+surviving skills for deletion reconciliation and offline client sync, even when
+their unchanged content excludes them from update counts. Discovery must respect
+explicit exclusions and leave workspace selectors intact.
+
 ## Agent workflow guidance
 
 Keep brief workflow guidance in CLI metadata, disclosed through leaf help's

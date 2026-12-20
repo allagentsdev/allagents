@@ -204,7 +204,7 @@ async function sourceHints(scope: InventoryScope, root: string) {
     if (!raw) return hints;
     const lock: unknown = JSON.parse(raw);
     if (!isObject(lock) || !isObject(lock.skills)) return hints;
-    const canonicalRoot = join(await realpath(root), '.agents/skills');
+    const canonicalRoot = join(root, '.agents/skills');
     const projectV2 = scope === 'project' && lock.version === 2;
     const global =
       scope === 'user' && (lock.version === 2 || lock.version === 3);
@@ -240,7 +240,9 @@ async function sourceHints(scope: InventoryScope, root: string) {
         )
           metadata.via = entry.via;
       }
-      const canonical = join(canonicalRoot, name);
+      // Match the real path used to group aliases, including linked skill roots.
+      const canonical = await realpath(join(canonicalRoot, name)).catch(() => undefined);
+      if (!canonical) continue;
       hints.set(canonical, async () => {
         if (projectV2) {
           const modified = await localSkillModification(

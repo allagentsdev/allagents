@@ -84,6 +84,23 @@ describe('installed resource inventory', () => {
     expect(await readFile(join(root, 'skills-lock.json'), 'utf8')).toBe(lock);
   });
 
+  test('matches a linked skill in a shared skills directory even with a missing lock entry', async () => {
+    await file('shared/original/SKILL.md', 'fixture\n');
+    await mkdir(join(root, '.agents'));
+    await symlink('../shared', join(root, '.agents/skills'), 'dir');
+    await symlink('original', join(root, 'shared/review'), 'dir');
+    await file('skills-lock.json', JSON.stringify({ version: 2, skills: {
+      missing: { source: 'owner/missing' },
+      review: {
+        source: 'owner/repo',
+        computedHash: 'bb87643961f1a0508765aad0d4765ab5aac860b43bb4343bd0bfcdcee3c87dfe',
+      },
+    } }));
+    const rows = await listResources({ root, scope: 'project', clients: ['universal'] });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ source: 'owner/repo', locallyModified: false, trackingStatus: 'untracked' });
+  });
+
   test('honors skill-file scope and leaves unverified states absent', async () => {
     const path = '.agents/skills/review/SKILL.md';
     await file(path, 'fixture\n');

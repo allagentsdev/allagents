@@ -77,6 +77,32 @@ test('plugin check distinguishes changed, current, native and local sources befo
     expect(directoryChecks.data.results).toHaveLength(2);
     expect(existsSync(join(catalog, '.git/FETCH_HEAD'))).toBe(false);
     writeFileSync(join(project, '.allagents/workspace.yaml'), 'version: 2\nrepositories: []\nclients: [codex]\nplugins: [owner/demo]\n');
+    function expectBlocked(reason: string) {
+      const result = Bun.spawnSync([process.execPath, cli, '--json', 'plugin', 'update'], {
+        cwd: project, env, stdout: 'pipe', stderr: 'pipe',
+      });
+      expect(result.exitCode, result.stdout.toString()).toBe(1);
+      const payload = JSON.parse(result.stdout.toString());
+      expect(payload.data.results[0]).toMatchObject({ success: false, action: 'failed' });
+      expect(payload.data.results[0].error).toContain(reason);
+      expect(payload.data.syncResults).toBeUndefined();
+      expect(run(cache, 'git', 'rev-parse', 'HEAD')).toBe(current);
+      expect(existsSync(join(project, '.codex/skills/review/SKILL.md'))).toBe(false);
+    }
+    run(cache, 'git', 'remote', 'set-url', 'origin', 'https://github.com/other/repo.git');
+    expectBlocked('origin-mismatch');
+    run(cache, 'git', 'remote', 'set-url', 'origin', 'https://github.com/owner/demo.git');
+    run(cache, 'git', 'switch', '-c', 'other');
+    expectBlocked('ref-mismatch');
+    run(cache, 'git', 'switch', 'main');
+    writeFileSync(join(cache, 'unsaved'), 'keep me');
+    expectBlocked('dirty');
+    rmSync(join(cache, 'unsaved'));
+    // A stale local lock makes the refresh fail even though HEAD is readable.
+    writeFileSync(join(cache, '.git/index.lock'), '');
+    expectBlocked('Retry the update');
+    rmSync(join(cache, '.git/index.lock'));
+    run(cache, 'git', 'config', 'branch.main.merge', 'refs/heads/unrelated');
     run(project, process.execPath, cli, 'plugin', 'update', 'owner/demo');
     expect(list()).toMatchObject({ revision: next, version: '1.1.0' });
     expect(existsSync(join(project, '.codex/skills/review/SKILL.md'))).toBe(true);

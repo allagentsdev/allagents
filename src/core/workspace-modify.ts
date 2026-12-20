@@ -1328,6 +1328,26 @@ export async function removeEnabledSkill(
   }
 }
 
+export function setPluginSkillsModeInConfig(
+  config: WorkspaceConfig,
+  pluginName: string,
+  mode: 'allowlist' | 'blocklist',
+  skillNames: string[],
+  target?: { index: number; effectiveSource: string },
+): ModifyResult {
+  const index = target?.index ?? findPluginEntryByName(config, pluginName);
+  const selected = config.plugins[index];
+  if (!selected || (target && getEffectivePluginSource(selected) !== target.effectiveSource)) {
+    return { success: false, error: `Plugin '${pluginName}' not found in workspace config` };
+  }
+  const entry = ensureObjectPluginEntry(config, index);
+  // An empty allowlist disables all skills. An empty blocklist enables all.
+  if (mode === 'allowlist') entry.skills = [...skillNames];
+  else if (skillNames.length) entry.skills = { exclude: [...skillNames] };
+  else delete entry.skills;
+  return { success: true };
+}
+
 /**
  * Set the skills mode for a plugin entry.
  * 'allowlist' sets `skills = [skillNames]` (only listed skills enabled; empty array = all disabled).
@@ -1342,6 +1362,7 @@ export async function setPluginSkillsMode(
   mode: 'allowlist' | 'blocklist',
   skillNames: string[],
   workspacePath: string = process.cwd(),
+  target?: { index: number; effectiveSource: string },
 ): Promise<ModifyResult> {
   const configPath = join(workspacePath, CONFIG_DIR, WORKSPACE_CONFIG_FILE);
   if (!existsSync(configPath)) {
@@ -1354,25 +1375,8 @@ export async function setPluginSkillsMode(
   try {
     const config = await parseWorkspaceConfigForEdit(configPath);
 
-    const index = findPluginEntryByName(config, pluginName);
-    if (index === -1) {
-      return {
-        success: false,
-        error: `Plugin '${pluginName}' not found in workspace config`,
-      };
-    }
-
-    const entry = ensureObjectPluginEntry(config, index);
-
-    if (mode === 'allowlist') {
-      // Always set the array to preserve allowlist mode, even if empty
-      entry.skills = [...skillNames];
-    } else {
-      // For blocklist, clear the field if no exclusions (= all enabled)
-      entry.skills =
-        skillNames.length > 0 ? { exclude: [...skillNames] } : undefined;
-    }
-
+    const result = setPluginSkillsModeInConfig(config, pluginName, mode, skillNames, target);
+    if (!result.success) return result;
     await writeWorkspaceConfig(configPath, config);
     return { success: true };
   } catch (error) {

@@ -534,6 +534,10 @@ human results remain batched until the update finishes.
 Successful client synchronization is folded into the source result; warnings
 and failures still include their diagnostic detail.
 
+For GitHub shorthand such as `owner/repo`, an existing checkout must match the declared repository and ref and have a clean working tree. AllAgents fast-forwards to the advertised commit and verifies the result. If it cannot safely refresh the checkout, the command fails and skips client synchronization for that scope. Review the cached checkout or restore connectivity before retrying.
+
+The TUI's **Auto-enable new skills** setting applies to the selected declaration, including when multiple entries use the same source with different refs or skill selections.
+
 The TUI's individual **Update** action updates the selected native package through its client's lifecycle rather than treating it as a Git-cache refresh. Updating the Codex file plugin does not upgrade a coexisting Pi package. Native update failures are shown as failures, not “Already up to date”.
 
 The interactive TUI's **Workspace → Status → Update all** action uses a different display:

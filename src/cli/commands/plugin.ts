@@ -44,6 +44,7 @@ import {
 } from '../../core/user-workspace.js';
 import {
   applyPluginUpdate,
+  isGitHubShorthand,
   checkPluginUpdate,
   type InstalledPluginUpdateResult,
   type PluginUpdateCheck,
@@ -1793,6 +1794,7 @@ function pluginHandler(action: 'check' | 'update') {
       };
 
       const syncedScopes = new Set<'project' | 'user'>();
+      const blockedScopes = new Set<'project' | 'user'>();
       for (const entry of toUpdate) {
         const { spec: pluginSpec, scope: pluginScope } = entry;
         const key = declarationKey(entry);
@@ -1842,6 +1844,8 @@ function pluginHandler(action: 'check' | 'update') {
           // artifacts are materialized; retry reconciliation for skipped work too.
           syncedScopes.add(pluginScope);
         }
+        // Scope-wide sync would otherwise retry the failed checkout via a sibling.
+        if (!result.success && isGitHubShorthand(entry.effectiveSpec)) blockedScopes.add(pluginScope);
         results.push(result);
       }
 
@@ -1853,7 +1857,7 @@ function pluginHandler(action: 'check' | 'update') {
         Record<'project' | 'user', NativeEffectData[]>
       > = {};
       if (
-        syncedScopes.has('project') || nativeTargets.project.length > 0
+        !blockedScopes.has('project') && (syncedScopes.has('project') || nativeTargets.project.length > 0)
       ) {
         const { ok, syncData } = await runSyncAndPrint(
           {
@@ -1874,7 +1878,7 @@ function pluginHandler(action: 'check' | 'update') {
         nativeEffects.project = syncData.nativeResources?.effects ?? [];
       }
       if (
-        syncedScopes.has('user') || nativeTargets.user.length > 0
+        !blockedScopes.has('user') && (syncedScopes.has('user') || nativeTargets.user.length > 0)
       ) {
         const { ok, syncData } = await runUserSyncAndPrint(
           {

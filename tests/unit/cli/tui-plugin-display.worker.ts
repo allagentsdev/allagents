@@ -183,3 +183,21 @@ test('check refuses a stale ref when the declaration changes during selection', 
   await runPlugins(context());
   expect(updateNoteMock.mock.calls).toContainEqual(['The plugin declaration changed. Select it again.', 'Plugins']);
 });
+
+for (const scope of ['project', 'user'] as const) {
+  test(`auto-enable edits only the selected duplicate in ${scope} scope`, async () => {
+    const local = join(root, 'tools');
+    for (const name of ['alpha', 'beta']) {
+      const dir = join(local, 'skills', name);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Example\n---\n`);
+    }
+    const first = { source: local, skills: ['alpha'] };
+    const second = { source: local, skills: { exclude: ['alpha'] } };
+    const path = await configure(scope, [first, second]);
+    updateSelectResponses.push(`${scope}:${local}\0${1}`, 'toggle_auto_enable', 'back', '__back__');
+    await runPlugins(context());
+    const config = parse(await readFile(path, 'utf8'));
+    expect(config.plugins).toEqual([first, { source: local, skills: ['beta'] }]);
+  });
+}

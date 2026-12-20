@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import {
   parseRemotePluginSource,
   isRemotePluginSource,
+  isGitHubUrl,
   type RemotePluginSource,
   getPluginCachePath,
   parseMarketplaceLocation,
@@ -789,6 +790,11 @@ interface PluginApplyFact {
   error?: unknown;
 }
 
+// Shorthand now participates in explicit updates. Preserve legacy URL cache fallback.
+export function isGitHubShorthand(source: string): boolean {
+  return !source.includes('://') && isGitHubUrl(source.split('#')[0] ?? source);
+}
+
 async function fetchPluginForUpdate(
   url: string,
   dependencies: PluginUpdateFetchDeps,
@@ -817,6 +823,7 @@ async function fetchPluginForUpdate(
     };
   }
 
+  const strict = isGitHubShorthand(url);
   const { cachePath, branch, url: source } = parsed;
   const remoteName =
     parsed.type === 'github' ? `${parsed.owner}/${parsed.repo}` : source;
@@ -914,6 +921,11 @@ async function fetchPluginForUpdate(
     remote = { status: 'unresolved', reason: 'failed' };
   }
 
+  const failure = (error: string): FetchResult =>
+    ({ success: false, action: 'skipped', cachePath, changed: false, error });
+  if (strict && remote.status !== 'resolved') {
+    return failure('Could not verify the upstream revision. Retry the update.');
+  }
   const expectedRef = remote.status === 'resolved' ? remote.ref : branch;
   const identity = {
     path: cachePath,
@@ -947,6 +959,9 @@ async function fetchPluginForUpdate(
         resolvedSha: remote.commit,
       };
     }
+    if (strict && health.reason !== 'head-mismatch') {
+      return failure(`Cannot safely refresh the cached plugin (${health.reason}).`);
+    }
   }
 
   const fact = await context.getApply(
@@ -955,7 +970,12 @@ async function fetchPluginForUpdate(
       const preCommit = await readHead();
       try {
         const start = performance.now();
-        await pullFn(cachePath);
+        if (strict && remote.status === 'resolved') {
+          // Ignore any unrelated upstream configured on this local branch.
+          await createGit(cachePath).raw(['pull', '--ff-only', source, remote.commit]);
+        } else {
+          await pullFn(cachePath);
+        }
         const durationMs = Math.round(performance.now() - start);
         const postCommit = await readHead();
         return {
@@ -982,6 +1002,7 @@ async function fetchPluginForUpdate(
   );
 
   if (!fact.success) {
+    if (strict) return failure('Could not refresh and verify the cached plugin. Retry the update.');
     const retainedCommit = fact.postCommit ?? fact.preCommit;
     if (!retainedCommit) {
       return {
@@ -1003,6 +1024,12 @@ async function fetchPluginForUpdate(
       }),
       resolvedSha: retainedCommit,
     };
+  }
+
+  // Another declaration may have performed the shared pull. Verify its result too.
+  if (strict && remote.status === 'resolved') {
+    const verified = await checkHealth(cachePath, { source, ref: remote.ref, head: remote.commit });
+    if (verified.status !== 'healthy') return failure('Updated checkout failed verification.');
   }
 
   return {

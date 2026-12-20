@@ -926,44 +926,37 @@ async function runPluginDetail(
       continue;
     }
 
+    if (action === 'check' || action === 'toggle_auto_enable') {
+      const latest = await getPluginConfiguration(scope, workspacePath);
+      if (!isDeepStrictEqual(latest?.plugins[index], entry) ||
+          !isDeepStrictEqual(latest?.clients, config.clients)) return declarationChanged();
+    }
+
     if (action === 'toggle_auto_enable') {
       const effectivePath = scope === 'user' ? getHomeDir() : workspacePath;
-      const allSkills = await getAllSkillsFromPlugins(effectivePath);
-      const pluginSkills = allSkills.filter((s) => s.pluginSource === pluginSource);
-
+      const pluginSkills = await getAllSkillsFromPlugins(effectivePath, {
+        configurationIndex: index, readOnly: true,
+      });
       const firstSkill = pluginSkills[0];
-      if (!firstSkill) {
+      if (!firstSkill || firstSkill.pluginSource !== pluginSource) {
         p.note('No skills found in this plugin.', 'Skills');
         continue;
       }
 
-      const pluginName = firstSkill.pluginName;
       const s = p.spinner();
-
-      if (currentMode === 'allowlist') {
-        // Switching to blocklist (OFF → ON): collect currently disabled skills
-        const disabledNames = pluginSkills.filter((sk) => sk.disabled).map((sk) => sk.name);
-        s.start('Switching to auto-enable...');
-        const result = scope === 'user'
-          ? await setUserPluginSkillsMode(pluginName, 'blocklist', disabledNames)
-          : await setPluginSkillsMode(pluginName, 'blocklist', disabledNames, workspacePath);
-        if (!result.success) {
-          s.stop('Failed');
-          p.note(result.error ?? 'Unknown error', 'Error');
-          continue;
-        }
-      } else {
-        // Switching to allowlist (ON → OFF): collect currently enabled skills
-        const enabledNames = pluginSkills.filter((sk) => !sk.disabled).map((sk) => sk.name);
-        s.start('Switching to manual approval...');
-        const result = scope === 'user'
-          ? await setUserPluginSkillsMode(pluginName, 'allowlist', enabledNames)
-          : await setPluginSkillsMode(pluginName, 'allowlist', enabledNames, workspacePath);
-        if (!result.success) {
-          s.stop('Failed');
-          p.note(result.error ?? 'Unknown error', 'Error');
-          continue;
-        }
+      const autoEnable = currentMode === 'allowlist';
+      const mode = autoEnable ? 'blocklist' : 'allowlist';
+      const names = pluginSkills.filter((skill) => skill.disabled === autoEnable)
+        .map((skill) => skill.skillSubpath);
+      const target = { index, effectiveSource: effectiveSpec };
+      s.start(autoEnable ? 'Switching to auto-enable...' : 'Switching to manual approval...');
+      const result = scope === 'user'
+        ? await setUserPluginSkillsMode(firstSkill.pluginName, mode, names, target)
+        : await setPluginSkillsMode(firstSkill.pluginName, mode, names, workspacePath, target);
+      if (!result.success) {
+        s.stop('Failed');
+        p.note(result.error ?? 'Unknown error', 'Error');
+        continue;
       }
 
       // Sync
@@ -985,9 +978,6 @@ async function runPluginDetail(
     }
 
     if (action === 'check') {
-      const latest = await getPluginConfiguration(scope, workspacePath);
-      if (!isDeepStrictEqual(latest?.plugins[index], entry) ||
-          !isDeepStrictEqual(latest?.clients, config.clients)) return declarationChanged();
       const updateContext = new UpdateContext();
       const spinner = p.spinner();
       spinner.start(`Checking ${name}`);

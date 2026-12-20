@@ -45,6 +45,81 @@ describe('installed resource inventory', () => {
     expect(await Bun.file(join(root, '.allagents/sync-state.json')).exists()).toBe(false);
   });
 
+  test('checks the upstream v2 folder digest only for the canonical skill and aliases', async () => {
+    const dir = '.agents/skills/review';
+    await file(`${dir}/SKILL.md`, 'fixture\r\n');
+    await file(`${dir}/Z`, 'ok');
+    await file(`${dir}/bin/data`, '\0\r\n');
+    await file(`${dir}/metadata.json`);
+    await file(`${dir}/.git/config`);
+    await file(`${dir}/bin/__pycache__/ignore`);
+    await file('.codex/skills/review/SKILL.md');
+    await mkdir(join(root, '.claude/skills'), { recursive: true });
+    await symlink('../../.agents/skills/review', join(root, '.claude/skills/review'), 'dir');
+    await symlink('Z', join(root, dir, 'alias'));
+    await symlink('..', join(root, dir, 'bin/loop'), 'dir');
+    await symlink('../../../skills-lock.json', join(root, dir, 'outside'));
+    const commit = 'a'.repeat(40);
+    const lock = JSON.stringify({ version: 2, skills: {
+      malformed: { sourceType: { toString: null } },
+      review: {
+      source: 'owner/repo', sourceType: 'github', commit, skillName: 'original',
+      installMode: 'copy', via: '@org/package',
+      // Reference vectors from vercel-labs/skills hashSkillFiles, 97dc068.
+      computedHash: '8417ac1f79d15b298b688aeeb9075ccea8b0c4d882942fd7bd000578208bc66f',
+    } } });
+    await file('skills-lock.json', lock);
+    const inspect = () => listResources({ root, scope: 'project', clients: ['claude', 'universal', 'codex'] });
+    const rows = await inspect();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      clients: ['claude', 'universal'], trackingStatus: 'untracked', commit, skillName: 'original',
+      installMode: 'copy', via: '@org/package', locallyModified: false,
+    });
+    expect(rows[1]?.clients).toEqual(['codex']);
+    for (const key of ['source', 'commit', 'skillName', 'installMode', 'via', 'locallyModified'])
+      expect(rows[1]).not.toHaveProperty(key);
+    await file(`${dir}/bin/data`, '\0\n');
+    expect((await inspect())[0]?.locallyModified).toBe(true);
+    expect(await readFile(join(root, 'skills-lock.json'), 'utf8')).toBe(lock);
+  });
+
+  test('honors skill-file scope and leaves unverified states absent', async () => {
+    const path = '.agents/skills/review/SKILL.md';
+    await file(path, 'fixture\n');
+    await file('.agents/skills/review/extra');
+    const hash = 'bb87643961f1a0508765aad0d4765ab5aac860b43bb4343bd0bfcdcee3c87dfe';
+    async function inspect(computedHash: string, computedHashScope: string, version = 2) {
+      await file('skills-lock.json', JSON.stringify({ version, skills: { review: {
+        source: 'owner/repo', computedHash, computedHashScope, via: '.', installMode: 'unknown',
+        commit: 'main', skillName: 'bad\x1b[31m',
+      } } }));
+      return (await listResources({ root, scope: 'project', clients: ['universal'] }))[0];
+    }
+    const row = await inspect(hash, 'skill-file');
+    expect(row).toMatchObject({ locallyModified: false, via: '.' });
+    for (const key of ['installMode', 'commit', 'skillName']) expect(row).not.toHaveProperty(key);
+    await file(path, 'changed');
+    expect((await inspect(hash, 'skill-file'))?.locallyModified).toBe(true);
+    expect(await inspect('', 'skill-file')).not.toHaveProperty('locallyModified');
+    expect(await inspect('bad', 'skill-file')).not.toHaveProperty('locallyModified');
+    expect(await inspect(hash, 'unknown')).not.toHaveProperty('locallyModified');
+    expect(await inspect(hash, 'skill-file', 1)).not.toHaveProperty('locallyModified');
+  });
+
+  test('ignores malformed locks, credentialed sources and unsafe skill paths', async () => {
+    await file('.agents/skills/review/SKILL.md');
+    const inspect = () => listResources({ root, scope: 'project', clients: ['universal'] });
+    const baseline = await inspect();
+    await file('skills-lock.json', '{');
+    expect(await inspect()).toEqual(baseline);
+    await file('skills-lock.json', JSON.stringify({ version: 2, skills: {
+      review: { sourceUrl: 'https://user:secret@example.com/repo.git', commit: 'a'.repeat(40) },
+      '../skills/review': { source: 'owner/repo' },
+    } }));
+    expect(await inspect()).toEqual(baseline);
+  });
+
   test('matches exact paths and consumes each owned hook group once', async () => {
     const managed = { hooks: [{ type: 'command', command: 'echo managed' }] };
     const state = JSON.stringify({

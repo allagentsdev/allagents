@@ -317,6 +317,7 @@ allagents plugin list
 allagents plugin validate <path>
 allagents plugin install <plugin> [--skill <name>] [--scope <scope>] [--client <clients>] [--yes]
 allagents plugin uninstall <plugin> [--scope <scope>]
+allagents plugin check [plugin] [--scope <scope>]
 allagents plugin update [plugin] [--scope <scope>]
 allagents plugin marketplace add <source> [--name <name>] [--branch <branch>] [--scope <scope>]
 allagents plugin marketplace list
@@ -341,7 +342,9 @@ Human-readable output keeps `plugin@marketplace` as the heading for marketplace 
 
 Native npm packages use the package name as their friendly heading, preserving npm scopes such as `@acme/pi-tools`. Their pinned source remains visible; an npm version is **not** a marketplace name. If you install `pi-compound-engineering` for Pi and the upstream Compound Engineering plugin for Codex, they remain separate entries with independent destinations and lifecycles. The TUI's Plugins list and detail screen show the configured client and install method (`native pi` versus `file codex`) alongside scope.
 
-With `--json`, each entry includes the friendly `name`, raw configured `spec`, `marketplace`, `scope`, and `kind`, plus `clients` and `nativeClients` when present. Native npm/Git package sources have an empty `marketplace`; their versions and refs remain in `spec`. No separate ref/version or internal effective-source fields are added:
+For file installations, the list and the TUI plugin details show the manifest version, short Git revision, and enabled contents when available. Inspection runs offline. Counts cover skills, agents, commands, hook groups, and MCP servers after selection and exclusions. A skill sent to two clients counts once. Zero counts are omitted, as are counts for a merged row with multiple declarations.
+
+With `--json`, each entry includes the friendly `name`, raw configured `spec`, `marketplace`, `scope`, and `kind`, plus `clients` and `nativeClients` when present. Native npm/Git package sources have an empty `marketplace`; their versions and refs remain in `spec`. File entries can also include `version`, the full commit SHA in `revision`, and a `components` object with positive counts.
 
 ```json
 {
@@ -355,7 +358,9 @@ With `--json`, each entry includes the friendly `name`, raw configured `spec`, `
         "marketplace": "",
         "scope": "project",
         "kind": "plugin",
-        "clients": ["codex"]
+        "clients": ["codex"],
+        "version": "1.2.0",
+        "components": { "skills": 2, "mcpServers": 1 }
       }
     ],
     "total": 1
@@ -486,6 +491,22 @@ servers to keep enabled; AllAgents immediately reconciles file-managed MCP
 entries. Native-only plugins do not offer this action, and a mixed file/native
 install changes only file-managed MCP entries.
 
+### plugin check
+
+Check for updates before deciding whether to run `plugin update`. The default scope is `project`. Use `--scope user` for your user configuration or `--scope all` for both.
+
+```bash
+allagents plugin check
+allagents plugin check owner/repo
+allagents --json plugin check --scope all
+```
+
+For remote file installations, AllAgents compares the cached Git checkout with the configured upstream ref without fetching commits, installing packages, or syncing files. GitHub results include a comparison link when the revisions differ. A new commit can affect any part of the repository, including files outside the plugin directory. In the TUI, open **Plugins**, select the plugin, then choose **Check for updates**.
+
+JSON output includes `data.results` and `data.summary`. Each result identifies the plugin, scope, and configuration index. Remote results report `available` or `up-to-date` with `currentSha`, `upstreamSha`, and an optional `compareUrl`. Local sources report `local`. Entries without a file target, including native-only packages, report `unknown`. For mixed installations the result covers files only.
+
+A failed check, such as a missing checkout or an unreachable ref, reports `failed` and exits with code 1 after checking the remaining plugins. Available updates alone exit successfully.
+
 ### plugin update
 
 Update one declared plugin or every plugin in the selected scope.
@@ -512,6 +533,10 @@ JSON and redirected human output stay one-shot: JSON remains one document, and
 human results remain batched until the update finishes.
 Successful client synchronization is folded into the source result; warnings
 and failures still include their diagnostic detail.
+
+For GitHub shorthand such as `owner/repo`, an existing checkout must match the declared repository and ref and have a clean working tree. AllAgents fast-forwards to the advertised commit and verifies the result. If it cannot safely refresh the checkout, the command fails and skips client synchronization for that scope. Review the cached checkout or restore connectivity before retrying.
+
+The TUI's **Auto-enable new skills** setting applies to the selected declaration, including when multiple entries use the same source with different refs or skill selections.
 
 The TUI's individual **Update** action updates the selected native package through its client's lifecycle rather than treating it as a Git-cache refresh. Updating the Codex file plugin does not upgrade a coexisting Pi package. Native update failures are shown as failures, not “Already up to date”.
 

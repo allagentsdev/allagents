@@ -259,6 +259,35 @@ clients: [pi:native, codex]
     });
   });
 
+  test('counts enabled components once across clients and stays offline for local files', () => {
+    const plugin = join(workspaceDir, 'bundle');
+    for (const name of ['review', 'hidden']) {
+      mkdirSync(join(plugin, 'skills', name), { recursive: true });
+      writeFileSync(join(plugin, 'skills', name, 'SKILL.md'), '# Instructions');
+    }
+    writeFileSync(join(plugin, 'plugin.json'), JSON.stringify({ name: 'bundle', version: '2.1.0' }));
+    writeFileSync(join(plugin, '.mcp.json'), JSON.stringify({ mcpServers: {
+      docs: { command: 'echo' }, hidden: { command: 'echo' },
+    } }));
+    writeFileSync(projectConfigPath, `version: 2
+repositories: []
+clients: [claude, codex]
+plugins:
+  - source: ./bundle
+    skills: [review]
+    mcpServers: { exclude: [hidden] }
+`);
+    const result = runCli(workspaceDir, homeDir);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('Version: 2.1.0');
+    expect(result.stdout).toContain('Includes: 1 skill, 1 MCP server');
+    const json = JSON.parse(runCli(workspaceDir, homeDir, true).stdout);
+    const row = json.data.plugins.find((p: {name: string}) => p.name === 'bundle');
+    expect(row.components).toEqual({ skills: 1, mcpServers: 1 });
+    expect(row.version).toBe('2.1.0');
+    expect(row).not.toHaveProperty('revision');
+  });
+
   test('does not modify either workspace config', () => {
     const human = runCli(workspaceDir, homeDir);
     const json = runCli(workspaceDir, homeDir, true);

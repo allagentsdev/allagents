@@ -103,6 +103,7 @@ export const marketplaceBrowseMeta: AgentCommandMeta = {
 
 export const pluginListMeta: AgentCommandMeta = {
   command: 'plugin list',
+  skipUpdateCheck: true,
   description: 'List declared plugins with durable ownership and live state',
   whenToUse:
     'To distinguish configured files and Pi/OMP native resources from what is installed, disabled, missing, retained, or uncertain in each scope',
@@ -110,13 +111,16 @@ export const pluginListMeta: AgentCommandMeta = {
     'allagents plugin list',
   ],
   expectedOutput:
-    'Merges declarations, AllAgents ownership/provenance, and exact live native observation. Native inspection failures retain partial results and exit 1.',
+    'Shows declarations, local version, revision and enabled components when available, plus native ownership and live state. Native inspection failures retain partial results and exit 1.',
   outputSchema: {
     plugins: [{
       name: 'string',
       spec: 'string',
       marketplace: 'string',
       scope: 'string',
+      version: 'string?',
+      revision: 'string?',
+      components: { skills: 'number?', agents: 'number?', commands: 'number?', hooks: 'number?', mcpServers: 'number?' },
       kind: 'string',
       clients: 'string[] | undefined',
       nativeClients: 'string[] | undefined',
@@ -231,6 +235,25 @@ export const pluginUninstallMeta: AgentCommandMeta = {
       project: 'sync result | undefined',
       user: 'sync result | undefined',
     },
+  },
+};
+
+export const pluginCheckMeta: AgentCommandMeta = {
+  command: 'plugin check',
+  description: 'Check file plugin sources for updates without applying changes',
+  skipUpdateCheck: true,
+  whenToUse: 'Review upstream Git revisions before plugin update',
+  examples: ['allagents plugin check', 'allagents plugin check my-plugin@official', 'allagents --json plugin check --scope all'],
+  expectedOutput: 'Reports available, up-to-date, local, unknown or failed for each declaration. Native updates are unchecked. Failed inspections exit 1.',
+  positionals: [{ name: 'plugin', type: 'string', required: false, description: 'Specific declared plugin to check' }],
+  options: [{ flag: '--scope', short: '-s', type: 'string', description: 'Installation scope: project (default), user, or all' }],
+  jsonFields: ['plugin', 'scope', 'configIndex', 'file', 'native', 'status', 'currentSha', 'upstreamSha', 'compareUrl', 'error'],
+  outputSchema: {
+    results: [{
+      plugin: 'string', scope: 'string', configIndex: 'number', file: 'boolean', native: 'boolean',
+      status: 'string', currentSha: 'string?', upstreamSha: 'string?', compareUrl: 'string?', error: 'string?',
+    }],
+    summary: { available: 'number', 'up-to-date': 'number', local: 'number', unknown: 'number', failed: 'number' },
   },
 };
 

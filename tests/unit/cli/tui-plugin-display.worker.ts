@@ -81,6 +81,9 @@ test('a URL-installed skill shows its name and origin while details retain the e
   expect(item?.hint).not.toContain('https://');
   expect(updateSelectMock.mock.calls.some(([options]) => options.message.startsWith('Skill: write-naturally [project]'))).toBe(true);
   expect(updateNoteMock.mock.calls).toContainEqual([source, 'Source']);
+  expect(updateNoteMock.mock.calls).toContainEqual(['Includes: 1 skill', 'Contents']);
+  expect(updateSelectMock.mock.calls.find(([options]) => options.message.startsWith('Skill:'))?.[0].options)
+    .toContainEqual({ label: 'Check for updates', value: 'check' });
   expect(updateSelectMock.mock.calls.filter(([options]) => options.message === 'Plugins')).toHaveLength(2);
   expect(await readFile(path, 'utf8')).toBe(before);
 });
@@ -166,3 +169,35 @@ test('cancelling a skill detail returns to the list without changing its declara
   expect(updateSelectMock.mock.calls.filter(([options]) => options.message === 'Plugins')).toHaveLength(2);
   expect(await readFile(path, 'utf8')).toBe(before);
 });
+
+test('check refuses a stale ref when the declaration changes during selection', async () => {
+  const spec = 'owner/repo';
+  await configure('project', [{ source: spec, ref: 'old' }]);
+  updateSelectMock
+    .mockImplementationOnce(async () => `project:${spec}`)
+    .mockImplementationOnce(async () => {
+      await configure('project', [{ source: spec, ref: 'new' }]);
+      return 'check';
+    });
+  updateSelectResponses.push('__back__');
+  await runPlugins(context());
+  expect(updateNoteMock.mock.calls).toContainEqual(['The plugin declaration changed. Select it again.', 'Plugins']);
+});
+
+for (const scope of ['project', 'user'] as const) {
+  test(`auto-enable edits only the selected duplicate in ${scope} scope`, async () => {
+    const local = join(root, 'tools');
+    for (const name of ['alpha', 'beta']) {
+      const dir = join(local, 'skills', name);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Example\n---\n`);
+    }
+    const first = { source: local, skills: ['alpha'] };
+    const second = { source: local, skills: { exclude: ['alpha'] } };
+    const path = await configure(scope, [first, second]);
+    updateSelectResponses.push(`${scope}:${local}\0${1}`, 'toggle_auto_enable', 'back', '__back__');
+    await runPlugins(context());
+    const config = parse(await readFile(path, 'utf8'));
+    expect(config.plugins).toEqual([first, { source: local, skills: ['beta'] }]);
+  });
+}

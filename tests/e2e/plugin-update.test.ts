@@ -1,3 +1,4 @@
+import { gitFixtureEnv } from '../helpers/env.js';
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import {
   chmodSync,
@@ -73,7 +74,7 @@ function cliEnv(
   options: CliOptions = {},
 ): Record<string, string> {
   return {
-    ...process.env,
+    ...gitFixtureEnv(),
     ALLAGENTS_TEST_HOME: homeDir,
     HOME: homeDir,
     USERPROFILE: homeDir,
@@ -251,6 +252,7 @@ async function runBlockedInteractiveCli(
 
 function runGit(path: string, args: string[]): string {
   const result = Bun.spawnSync(['git', '-C', path, ...args], {
+    env: gitFixtureEnv(),
     stderr: 'pipe',
     stdout: 'pipe',
   });
@@ -908,6 +910,7 @@ describe('plugin update e2e', () => {
   });
 
   test('scopes equivalent formatted identities in progressive output', async () => {
+    const { gitConfig } = createRemoteMarketplace(rootDir);
     writeFileSync(
       join(workspaceDir, '.allagents', 'workspace.yaml'),
       [
@@ -939,9 +942,9 @@ describe('plugin update e2e', () => {
       'update',
       '--scope',
       'all',
-    ]);
+    ], { gitConfig });
 
-    expect(result.exitCode).toBe(0);
+    expect(result.exitCode, result.stdout + result.stderr).toBe(0);
     expect(result.stderr).toBe('');
     expect(
       result.stdout
@@ -952,8 +955,8 @@ describe('plugin update e2e', () => {
       'Updating uat/plugin-marketplace (project)...',
       'Updating uat/plugin-marketplace (user)...',
     ]);
-    expect(result.stdout).not.toContain('Found ');
-  });
+    expect(result.stdout).toContain('Found 2 plugin updates.');
+  }, 15_000);
 
   test('keeps direct marketplace update JSON free of internal fields', () => {
     const addResult = runCli(workspaceDir, homeDir, [

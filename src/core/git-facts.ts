@@ -285,10 +285,6 @@ export async function checkRepositoryHealth(
     }
 
     const head = (await git.raw(['rev-parse', 'HEAD'])).trim().toLowerCase();
-    if (head !== expected.head.trim().toLowerCase()) {
-      return { status: 'unhealthy', reason: 'head-mismatch', head };
-    }
-
     const expectedIdentity = parseGitRefIdentity(expected.ref);
     const expectedRef = expectedIdentity?.name;
     let actualRef: string | undefined;
@@ -340,7 +336,9 @@ export async function checkRepositoryHealth(
       }
     }
 
+    // Ordinary git status can refresh the index on disk during a read-only check.
     const worktree = await git.raw([
+      '--no-optional-locks',
       'status',
       '--porcelain',
       '--untracked-files=all',
@@ -353,6 +351,11 @@ export async function checkRepositoryHealth(
         ...(actualRef && { ref: actualRef }),
       };
     }
+    // A stale HEAD is eligible for refresh only after identity and cleanliness checks.
+    if (head !== expected.head.trim().toLowerCase()) {
+      return { status: 'unhealthy', reason: 'head-mismatch', head };
+    }
+
     return {
       status: 'healthy',
       head,

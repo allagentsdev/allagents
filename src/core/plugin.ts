@@ -10,6 +10,7 @@ import {
   parseMarketplaceLocation,
   validatePluginSource,
 } from '../utils/plugin-path.js';
+import { gitHubCompareUrl } from '../utils/git-source.js';
 import { getHomeDir } from '../constants.js';
 import {
   checkRepositoryHealth,
@@ -97,7 +98,7 @@ export interface PluginUpdateFetchDeps extends FetchDeps {
  * directory isn't a git repo (e.g., a marketplace subdirectory that was
  * copied rather than cloned) or rev-parse fails for any other reason.
  */
-async function resolveHeadSha(repoPath: string): Promise<string | undefined> {
+export async function resolveHeadSha(repoPath: string): Promise<string | undefined> {
   try {
     const sha = await createGit(repoPath).revparse(['HEAD']);
     const trimmed = sha.trim();
@@ -504,6 +505,9 @@ export interface InstalledPluginUpdateResult {
  * Shared by the non-mutating check and the applying update.
  */
 export interface PluginUpdateCheckDeps extends PluginUpdateFetchDeps {
+  /** Report observed revisions and surface failed probes instead of falling back to apply. */
+  inspect?: boolean;
+  resolveDirectoryPlugin?: (spec: string, marketplacePath: string) => Promise<{ path: string } | null>;
   parsePluginSpec: (
     spec: string,
   ) => {
@@ -559,13 +563,29 @@ export type PluginUpdateCheckStatus =
 export interface PluginUpdateCheck {
   plugin: string;
   status: PluginUpdateCheckStatus;
+  currentSha?: string;
+  upstreamSha?: string;
+  compareUrl?: string;
   error?: string;
 }
 
 type CheckoutUpdateCheck =
-  | { status: 'available' }
-  | { status: 'up-to-date'; head: string };
-type CheckoutUpdateState = CheckoutUpdateCheck['status'];
+  | { status: 'available'; head?: string; upstream?: string; issue?: string }
+  | { status: 'up-to-date'; head: string; upstream: string };
+
+type SourceCheck = Omit<PluginUpdateCheck, 'plugin'>;
+
+function sourceCheck(source: string, check: CheckoutUpdateCheck, inspect?: boolean): SourceCheck {
+  if (!inspect) return { status: check.status };
+  if (check.status === 'available' && check.issue) {
+    return { status: 'failed', error: check.issue };
+  }
+  const currentSha = check.head;
+  const upstreamSha = check.upstream;
+  if (!currentSha || !upstreamSha) return { status: 'failed', error: 'Checkout not found' };
+  const compareUrl = gitHubCompareUrl(source, currentSha, upstreamSha);
+  return { status: check.status, currentSha, upstreamSha, ...(compareUrl && { compareUrl }) };
+}
 
 /**
  * Classify one checkout without writing to it: a healthy checkout that already
@@ -588,9 +608,9 @@ async function checkoutUpdateCheck(
       resolveRemote(source, ref),
     );
   } catch {
-    return { status: 'available' };
+    return { status: 'available', issue: 'Remote inspection failed' };
   }
-  if (remote.status !== 'resolved') return { status: 'available' };
+  if (remote.status !== 'resolved') return { status: 'available', issue: `Remote revision unavailable (${remote.reason})` };
   const checkHealth = deps.checkRepositoryHealth ?? checkRepositoryHealth;
   const identity = {
     path: cachePath,
@@ -607,11 +627,15 @@ async function checkoutUpdateCheck(
       }),
     );
   } catch {
-    return { status: 'available' };
+    return { status: 'available', issue: 'Checkout inspection failed' };
   }
-  return health.status === 'healthy'
-    ? { status: 'up-to-date', head: health.head }
-    : { status: 'available' };
+  if (health.status === 'healthy') {
+    return { status: 'up-to-date', head: health.head, upstream: remote.commit };
+  }
+  if (health.reason === 'head-mismatch' && health.head) {
+    return { status: 'available', head: health.head, upstream: remote.commit };
+  }
+  return { status: 'available', issue: `Cannot verify checkout (${health.reason})` };
 }
 
 /**
@@ -626,22 +650,23 @@ async function marketplaceUpdateState(
   },
   deps: PluginUpdateCheckDeps,
   context: UpdateContext | undefined,
-): Promise<CheckoutUpdateState> {
-  if (marketplace.source.type === 'local') return 'available';
+): Promise<SourceCheck> {
+  if (marketplace.source.type === 'local') {
+    return { status: deps.inspect ? 'not-remote' : 'available' };
+  }
   const location =
     marketplace.source.type === 'github'
       ? parseMarketplaceLocation(marketplace.source.location)
       : undefined;
+  const source = location ? gitHubUrl(location.owner, location.repo) : marketplace.source.location;
   const check = await checkoutUpdateCheck(
     marketplace.path,
-    location
-      ? gitHubUrl(location.owner, location.repo)
-      : marketplace.source.location,
+    source,
     location?.branch,
     context,
     deps,
   );
-  return check.status;
+  return sourceCheck(source, check, deps.inspect);
 }
 
 async function directUrlUpdateCheck(
@@ -671,22 +696,7 @@ async function directUrlUpdateCheck(
     context,
     deps,
   );
-  return { status: check.status };
-}
-
-function isPluginUpdateRemoteSource(source: string): boolean {
-  if (!isRemotePluginSource(source)) return false;
-  const base = source.split('#')[0] ?? source;
-  if (base.startsWith('https://github.com/') || /^(?:git@github\.com:|ssh:\/\/git@github\.com\/)/i.test(base)) {
-    return true;
-  }
-  // GitHub shorthand retains its existing update contract. Generic transports
-  // and explicit SSH sources use the direct remote update path.
-  try {
-    return parseRemotePluginSource(source)?.type === 'git';
-  } catch {
-    return !isGitHubUrl(base);
-  }
+  return sourceCheck(remote.url, check, deps.inspect);
 }
 
 /**
@@ -698,11 +708,9 @@ export async function checkPluginUpdate(
   deps: PluginUpdateCheckDeps,
   context?: UpdateContext,
 ): Promise<PluginUpdateCheck> {
-  const parsed = isRemotePluginSource(pluginSpec)
-    ? null
-    : deps.parsePluginSpec(pluginSpec);
+  const parsed = deps.parsePluginSpec(pluginSpec);
   if (!parsed) {
-    if (!isPluginUpdateRemoteSource(pluginSpec)) {
+    if (!isRemotePluginSource(pluginSpec)) {
       return { plugin: pluginSpec, status: 'not-remote' };
     }
     return {
@@ -743,13 +751,16 @@ export async function checkPluginUpdate(
       )
     : undefined;
   if (!pluginEntry) {
-    return { plugin: pluginSpec, status: 'available' };
+    if (!deps.inspect) return { plugin: pluginSpec, status: 'available' };
+    if (!await deps.resolveDirectoryPlugin?.(pluginSpec, marketplace.path)) {
+      return { plugin: pluginSpec, status: 'failed', error: 'Marketplace entry is missing or unreadable' };
+    }
   }
 
-  if (typeof pluginEntry.source === 'string') {
+  if (!pluginEntry || typeof pluginEntry.source === 'string') {
     return {
       plugin: pluginSpec,
-      status: await marketplaceUpdateState(marketplace, deps, context),
+      ...(await marketplaceUpdateState(marketplace, deps, context)),
     };
   }
 
@@ -761,17 +772,13 @@ export async function checkPluginUpdate(
   if (external.status === 'failed') {
     return { plugin: pluginSpec, ...external };
   }
-  const marketplaceState =
-    marketplace.source.type === 'github'
-      ? await marketplaceUpdateState(marketplace, deps, context)
-      : 'up-to-date';
-  return {
-    plugin: pluginSpec,
-    status:
-      marketplaceState === 'available' || external.status === 'available'
-        ? 'available'
-        : 'up-to-date',
-  };
+  if (marketplace.source.type === 'github') {
+    const catalog = await marketplaceUpdateState(marketplace, deps, context);
+    if (catalog.status === 'failed' || (catalog.status === 'available' && external.status !== 'available')) {
+      return { plugin: pluginSpec, ...catalog };
+    }
+  }
+  return { plugin: pluginSpec, ...external };
 }
 
 interface PluginApplyFact {
@@ -781,6 +788,11 @@ interface PluginApplyFact {
   postCommit?: string;
   durationMs?: number;
   error?: unknown;
+}
+
+// Shorthand now participates in explicit updates. Preserve legacy URL cache fallback.
+export function isGitHubShorthand(source: string): boolean {
+  return !source.includes('://') && isGitHubUrl(source.split('#')[0] ?? source);
 }
 
 async function fetchPluginForUpdate(
@@ -811,6 +823,7 @@ async function fetchPluginForUpdate(
     };
   }
 
+  const strict = isGitHubShorthand(url);
   const { cachePath, branch, url: source } = parsed;
   const remoteName =
     parsed.type === 'github' ? `${parsed.owner}/${parsed.repo}` : source;
@@ -908,6 +921,11 @@ async function fetchPluginForUpdate(
     remote = { status: 'unresolved', reason: 'failed' };
   }
 
+  const failure = (error: string): FetchResult =>
+    ({ success: false, action: 'skipped', cachePath, changed: false, error });
+  if (strict && remote.status !== 'resolved') {
+    return failure('Could not verify the upstream revision. Retry the update.');
+  }
   const expectedRef = remote.status === 'resolved' ? remote.ref : branch;
   const identity = {
     path: cachePath,
@@ -941,6 +959,9 @@ async function fetchPluginForUpdate(
         resolvedSha: remote.commit,
       };
     }
+    if (strict && health.reason !== 'head-mismatch') {
+      return failure(`Cannot safely refresh the cached plugin (${health.reason}).`);
+    }
   }
 
   const fact = await context.getApply(
@@ -949,7 +970,12 @@ async function fetchPluginForUpdate(
       const preCommit = await readHead();
       try {
         const start = performance.now();
-        await pullFn(cachePath);
+        if (strict && remote.status === 'resolved') {
+          // Ignore any unrelated upstream configured on this local branch.
+          await createGit(cachePath).raw(['pull', '--ff-only', source, remote.commit]);
+        } else {
+          await pullFn(cachePath);
+        }
         const durationMs = Math.round(performance.now() - start);
         const postCommit = await readHead();
         return {
@@ -976,6 +1002,7 @@ async function fetchPluginForUpdate(
   );
 
   if (!fact.success) {
+    if (strict) return failure('Could not refresh and verify the cached plugin. Retry the update.');
     const retainedCommit = fact.postCommit ?? fact.preCommit;
     if (!retainedCommit) {
       return {
@@ -997,6 +1024,12 @@ async function fetchPluginForUpdate(
       }),
       resolvedSha: retainedCommit,
     };
+  }
+
+  // Another declaration may have performed the shared pull. Verify its result too.
+  if (strict && remote.status === 'resolved') {
+    const verified = await checkHealth(cachePath, { source, ref: remote.ref, head: remote.commit });
+    if (verified.status !== 'healthy') return failure('Updated checkout failed verification.');
   }
 
   return {
@@ -1028,12 +1061,10 @@ export async function applyPluginUpdate(
       : (deps.fetchFn ?? fetchPlugin);
 
   // Handle plugin@marketplace format
-  const parsed = isRemotePluginSource(pluginSpec)
-    ? null
-    : deps.parsePluginSpec(pluginSpec);
+  const parsed = deps.parsePluginSpec(pluginSpec);
   if (!parsed) {
     // A direct remote source or local path
-    if (isPluginUpdateRemoteSource(pluginSpec)) {
+    if (isRemotePluginSource(pluginSpec)) {
       // Direct remote source - update the cached repo
       const result = await fetchForUpdate(pluginSpec);
       return {

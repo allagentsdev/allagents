@@ -686,6 +686,11 @@ describe('interactive plugin updates', () => {
           '---\nname: generic\ndescription: generic skill\n---\n# generic v2\n',
           'v2',
         );
+        const before = runGit(fixture.genericCache, ['rev-parse', 'HEAD']);
+        selectResponses.push(`project:${GENERIC_SOURCE}`, 'check', 'back', '__back__');
+        await runPlugins(fixture.context);
+        expect(runGit(fixture.genericCache, ['rev-parse', 'HEAD'])).toBe(before);
+        expect(noteMock.mock.calls.some(([text]) => text.includes('Update available') && text.includes(genericShaV2.slice(0, 8)))).toBe(true);
         selectResponses.push(
           `project:${GENERIC_SOURCE}`,
           'update',
@@ -695,13 +700,12 @@ describe('interactive plugin updates', () => {
 
         await runPlugins(fixture.context);
 
-        expect(await countGitCommands(tracePath, 'ls-remote')).toBe(2);
+        expect(await countGitCommands(tracePath, 'ls-remote')).toBe(3);
         expect(runGit(fixture.genericCache, ['rev-parse', 'HEAD'])).toBe(
           genericShaV2,
         );
-        expect(noteMock.mock.calls.at(-1)?.[0]).toBe(
-          `✓ ${GENERIC_SOURCE} (updated)`,
-        );
+        expect(noteMock.mock.calls.map(([text]) => text)).toContain(`✓ ${GENERIC_SOURCE} (updated)`);
+        expect(noteMock.mock.calls.at(-1)?.[0]).toContain(`Revision: ${genericShaV2.slice(0, 8)}`);
       } finally {
         await rm(fixture.root, { recursive: true, force: true });
       }

@@ -16,6 +16,7 @@ import {
   pluginValidateMeta,
   pluginInstallMeta,
   pluginUninstallMeta,
+  pluginCheckMeta,
   pluginUpdateMeta,
 } from '../../../src/cli/metadata/plugin.js';
 import { updateMeta } from '../../../src/cli/metadata/self.js';
@@ -36,6 +37,7 @@ const allCommands: AgentCommandMeta[] = [
   statusMeta,
   pluginInstallMeta,
   pluginUninstallMeta,
+  pluginCheckMeta,
   pluginUpdateMeta,
   marketplaceListMeta,
   marketplaceAddMeta,
@@ -54,14 +56,15 @@ const allCommands: AgentCommandMeta[] = [
 ];
 
 describe('agent command metadata', () => {
-  test('contains exactly 21 commands', () => {
-    expect(allCommands.length).toBe(21);
+  test('contains exactly 22 commands', () => {
+    expect(allCommands.length).toBe(22);
   });
 
   test('all expected commands are present', () => {
     const names = allCommands.map((c) => c.command).sort();
     expect(names).toEqual([
       'init',
+      'plugin check',
       'plugin install',
       'plugin list',
       'plugin marketplace add',
@@ -180,7 +183,8 @@ describe('agent command metadata', () => {
       pluginListMeta,
       pluginInstallMeta,
       pluginUninstallMeta,
-      pluginUpdateMeta,
+      pluginCheckMeta,
+  pluginUpdateMeta,
     ];
     const text = JSON.stringify(ordinaryMetadata);
     expect(text).toContain('Pi');

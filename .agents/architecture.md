@@ -102,6 +102,8 @@ when changing client targets.
 - Keep independently configured package and file installations distinct, even when they expose the same upstream skills. List hints identify configured clients by product name and show scope; details retain installation methods. Updates/removals retain exact source and configuration-index targeting.
 - Native package availability comes from native resource inspection, not from treating the source string as a local cache path.
 - Ordinary file Git sources use the shared remote descriptor for transport, requested ref, cache path and provenance. Keep generic host/port/path/ref identities distinct; interpret `ref` and `subdir` metadata before Git transport, and resolve subdirectories inside the checkout. Determine native versus file status from the declaration's effective install modes.
+- Keep list and detail inspection offline. Count enabled source definitions once per declaration, independently of client copies. Share update selection and revision checks with `plugin check`, but never repair, fetch, or sync during a check. A file revision says nothing about native package freshness.
+- Bind skill policy reads and writes to the selected configuration index and effective source. For explicit GitHub shorthand updates, verify the checkout before and after the fast-forward. A failed refresh must prevent scope-wide sync from consuming that checkout through another declaration.
 - The Plugins menu selects individual resources. Bulk updates remain under Workspace → Status → Update all.
 - Share short resource names and source hints between the Plugins menu and Workspace status. Keep the full configured source visible in details and retain exact source, scope, and configuration-index action targets when names collide.
 

@@ -164,3 +164,10 @@ export function assertPluginSourceNoCredentials(source: string): void {
     );
   }
 }
+
+/** Link two verified commits without copying credentials or transport syntax into a URL. */
+export function gitHubCompareUrl(source: string, from: string, to: string): string | undefined {
+  const github = parseGitHubSource(source);
+  if (!github || from === to || ![from, to].every((sha) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))) return;
+  return `https://github.com/${github.owner}/${github.repo}/compare/${from}..${to}`;
+}

@@ -158,7 +158,7 @@ interface ComponentFile {
   relativePath: string;
 }
 
-async function collectComponentFiles(
+export async function collectComponentFiles(
   componentPath: string,
   pluginPath: string,
   exclude?: string[],

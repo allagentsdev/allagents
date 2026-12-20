@@ -7,7 +7,6 @@ import {
   updateMarketplace,
   listMarketplacePlugins,
   findMarketplace,
-  findMarketplaceRegistration,
   parsePluginSpec,
   isPluginSpec,
   getAllagentsDir,
@@ -18,7 +17,6 @@ import {
   loadRegistryFromPath,
   type ScopedMarketplaceEntry,
   getMarketplaceOverrides,
-  getMarketplaceAccessError,
 } from '../../core/marketplace.js';
 import {
   buildPluginSyncPlans,
@@ -46,6 +44,7 @@ import {
 } from '../../core/user-workspace.js';
 import {
   applyPluginUpdate,
+  isGitHubShorthand,
   checkPluginUpdate,
   type InstalledPluginUpdateResult,
   type PluginUpdateCheck,
@@ -57,7 +56,7 @@ import {
   getWorkspaceStatus,
   type NativePluginStatus,
 } from '../../core/status.js';
-import { parseMarketplaceManifest } from '../../utils/marketplace-manifest-parser.js';
+import { pluginCheckDeps, runPluginCheck, type PluginUpdateEntry } from '../plugin-check.js';
 import { isJsonMode, jsonOutput } from '../json-output.js';
 import { syncUserWorkspace, syncProjectWorkspace, type CliSyncOptions } from '../project-sync.js';
 import { terminalSafe } from '../terminal-output.js';
@@ -74,8 +73,10 @@ import {
   pluginValidateMeta,
   pluginInstallMeta,
   pluginUninstallMeta,
+  pluginCheckMeta,
   pluginUpdateMeta,
 } from '../metadata/plugin.js';
+import { inspectFilePlugin, pluginInspectionLines, type PluginInspection } from '../plugin-inspection.js';
 import { skillsCmd } from './plugin-skills.js';
 import {
   formatMcpResult,
@@ -98,7 +99,6 @@ import {
   formatPluginSource,
   getPluginDisplayName,
   isRemotePluginSource,
-  parseRemotePluginSource,
   normalizePluginPath,
 } from '../../utils/plugin-path.js';
 import {
@@ -317,18 +317,17 @@ async function hasTrackedNativeTarget(
   );
 }
 
+async function loadPluginConfig(scope: 'user' | 'project') {
+  if (scope === 'user') return getUserWorkspaceConfig();
+  const path = join(process.cwd(), CONFIG_DIR, WORKSPACE_CONFIG_FILE);
+  return existsSync(path) ? parseWorkspaceConfig(path) : null;
+}
+
 async function configuredPluginTarget(
   target: string,
   scope: 'user' | 'project',
 ): Promise<string | undefined> {
-  const config =
-    scope === 'user'
-      ? await getUserWorkspaceConfig()
-      : existsSync(join(process.cwd(), CONFIG_DIR, WORKSPACE_CONFIG_FILE))
-        ? await parseWorkspaceConfig(
-            join(process.cwd(), CONFIG_DIR, WORKSPACE_CONFIG_FILE),
-          )
-        : null;
+  const config = await loadPluginConfig(scope);
   const matches = (config?.plugins ?? [])
     .map(getPluginSource)
     .filter((source) => nativeIdentityMatches(target, source, source));
@@ -870,7 +869,12 @@ const pluginListCmd = command({
   handler: async () => {
     try {
 
-      const pluginClients = new Map<string, string[]>();
+      const declarations = new Map<string, {
+        clients: string[];
+        entry: PluginEntry;
+        config: WorkspaceConfig;
+        multiple: boolean;
+      }>();
 
       function sourceKey(
         source: string,
@@ -903,7 +907,16 @@ const pluginListCmd = command({
             scope,
           );
           for (const plan of plans) {
-            pluginClients.set(sourceKey(plan.source, scope), plan.clients);
+            const entry = config.plugins[plan.configurationIndex];
+            if (!entry || !plan.clients.length) continue;
+            const key = sourceKey(plan.source, scope);
+            const previous = declarations.get(key);
+            if (previous) {
+              previous.clients = [...new Set([...previous.clients, ...plan.clients])];
+              previous.multiple = true;
+            } else {
+              declarations.set(key, { clients: plan.clients, entry, config, multiple: false });
+            }
           }
         } catch {
           // Invalid configs are handled by commands that modify or sync them.
@@ -951,6 +964,7 @@ const pluginListCmd = command({
         fileClients: string[];
         nativeClients: string[];
         nativeResources: NativePluginStatus[];
+        inspection?: PluginInspection;
       }
       const merged = new Map<string, MergedPlugin>();
 
@@ -959,7 +973,7 @@ const pluginListCmd = command({
           ? marketplaceKey(plugin.name, plugin.marketplace, plugin.scope)
           : sourceKey(plugin.effectiveSpec, plugin.scope);
         const clients =
-          pluginClients.get(sourceKey(plugin.effectiveSpec, plugin.scope)) ?? [];
+          declarations.get(sourceKey(plugin.effectiveSpec, plugin.scope))?.clients ?? [];
         const existing = merged.get(key);
         if (existing) {
           for (const client of clients) {
@@ -1067,6 +1081,16 @@ const pluginListCmd = command({
       }
 
       const plugins = [...merged.values()];
+      for (const plugin of plugins) {
+        const declaration = declarations.get(sourceKey(plugin.effectiveSpec, plugin.scope));
+        if (!declaration) continue;
+        const { info } = await inspectFilePlugin(
+          declaration.entry, declaration.config, plugin.scope, process.cwd(),
+        );
+        // One merged row can cover different component selections per client.
+        if (declaration.multiple) delete info.components;
+        plugin.inspection = info;
+      }
 
       if (isJsonMode()) {
         jsonOutput({
@@ -1079,6 +1103,7 @@ const pluginListCmd = command({
               marketplace: p.marketplace,
               scope: p.scope,
               kind: p.kind,
+              ...p.inspection,
               ...(p.fileClients.length > 0 && { clients: p.fileClients }),
               ...(p.nativeClients.length > 0 && { nativeClients: p.nativeClients }),
               ...(p.nativeResources.length > 0 && {
@@ -1127,6 +1152,9 @@ const pluginListCmd = command({
             ...p.fileClients,
           ];
           console.log(`    Clients: ${parts.join(', ')}`);
+        }
+        if (p.inspection) {
+          for (const line of pluginInspectionLines(p.inspection)) console.log(`    ${line}`);
         }
         for (const nativeResource of p.nativeResources) {
           console.log(
@@ -1588,106 +1616,50 @@ const pluginUninstallCmd = command({
 // plugin update
 // =============================================================================
 
-type PluginUpdateEntry = Pick<InstalledPluginInfo, 'spec' | 'effectiveSpec' | 'scope'> & { configIndex: number };
-
-function pluginUpdateSource(entry: PluginUpdateEntry): string {
-  // Preserve direct HTTPS update routing when object-ref normalization produces
-  // the legacy GitHub shorthand used for declaration and cache identity.
-  if (entry.spec.startsWith('https://github.com/') && !entry.effectiveSpec.startsWith('https://github.com/')) {
-    const ref = parseRemotePluginSource(entry.effectiveSpec)?.branch;
-    if (ref) return `${entry.spec}#ref=${encodeURIComponent(ref)}`;
+async function selectPluginDeclarations(plugin?: string, scope?: string) {
+  if (scope && !['project', 'user', 'all'].includes(scope)) {
+    throw new Error(`Invalid scope '${scope}'. Must be 'user', 'project', or 'all'.`);
   }
-  return entry.effectiveSpec;
+  const entries: PluginUpdateEntry[] = [];
+  for (const target of ['project', 'user'] as const) {
+    if (scope !== 'all' && (scope || 'project') !== target) continue;
+    if (target === 'project' && isUserConfigPath(process.cwd())) continue;
+    const config = await loadPluginConfig(target);
+    if (!config) continue;
+    for (const [configIndex, declaration] of config.plugins.entries()) {
+      const spec = getPluginSource(declaration);
+      const effectiveSpec = getEffectivePluginSource(declaration);
+      if (plugin && !nativeIdentityMatches(plugin, spec, effectiveSpec)) continue;
+      const { plans, errors } = buildPluginSyncPlans([declaration], config.clients, target);
+      entries.push({
+        spec, effectiveSpec, scope: target, configIndex, declaration,
+        clients: config.clients, plan: plans[0], errors,
+      });
+    }
+  }
+  if (plugin && !entries.length) {
+    assertPluginSourceNoCredentials(plugin);
+    throw new Error(`Plugin not found: ${plugin}`);
+  }
+  return entries;
 }
 
-const pluginUpdateCmd = command({
-  name: 'update',
-  description: buildDescription(pluginUpdateMeta),
-  args: {
-    yes: flag({ long: 'yes', short: 'y', description: 'Approve legacy VS Code repository write-back without prompting' }),
-    plugin: positional({ type: optional(string), displayName: 'plugin' }),
-    scope: option({ type: optional(string), long: 'scope', short: 's', description: 'Installation scope: "project" (default), "user", or "all"' }),
-  },
-  handler: async ({ plugin, scope, yes }) => {
+const pluginSelection = {
+  plugin: positional({ type: optional(string), displayName: 'plugin' }),
+  scope: option({ type: optional(string), long: 'scope', short: 's', description: 'Installation scope: "project" (default), "user", or "all"' }),
+};
+
+function pluginHandler(action: 'check' | 'update') {
+  return async ({ plugin, scope, yes = false }: { plugin: string | undefined; scope: string | undefined; yes?: boolean }) => {
+    const commandName = `plugin ${action}`;
     const updateContext = new UpdateContext();
     const jsonMode = isJsonMode();
     const progressiveOutput = Boolean(process.stdout.isTTY) && !jsonMode;
     try {
-      if (
-        scope &&
-        scope !== 'user' &&
-        scope !== 'project' &&
-        scope !== 'all'
-      ) {
-        throw new Error(
-          `Invalid scope '${scope}'. Must be 'user', 'project', or 'all'.`,
-        );
-      }
-      // Determine which plugins to update based on scope
-      const updateAll = scope === 'all';
-      const updateUser = scope === 'user' || updateAll;
-      const updateProject = scope === 'project' || (!scope && !updateAll) || updateAll;
-
-      // Collect installed plugins based on scope
-      const pluginsToUpdate: PluginUpdateEntry[] = [];
-      const addPluginToUpdate = (
-        declaration: PluginEntry,
-        pluginScope: 'project' | 'user',
-        configIndex: number,
-      ) => {
-        pluginsToUpdate.push({
-          spec: getPluginSource(declaration),
-          effectiveSpec: getEffectivePluginSource(declaration),
-          scope: pluginScope,
-          configIndex,
-        });
-      };
-
-      const configs: Partial<
-        Record<'project' | 'user', WorkspaceConfig>
-      > = {};
-
-      // Include declarations, including native-only sources that have no
-      // generic installed-plugin cache entry.
-      if (updateProject && !isUserConfigPath(process.cwd())) {
-        const configPath = join(
-          process.cwd(),
-          CONFIG_DIR,
-          WORKSPACE_CONFIG_FILE,
-        );
-        if (existsSync(configPath)) {
-          const config = await parseWorkspaceConfig(configPath);
-          configs.project = config;
-          for (const [configIndex, entry] of config.plugins.entries()) {
-            addPluginToUpdate(entry, 'project', configIndex);
-          }
-        }
-      }
-
-      if (updateUser) {
-        const userConfig = await getUserWorkspaceConfig();
-        if (userConfig) {
-          configs.user = userConfig;
-          for (const [configIndex, entry] of userConfig.plugins.entries()) {
-            addPluginToUpdate(entry, 'user', configIndex);
-          }
-        }
-      }
-
-      // Filter to specific plugin if provided
-      const toUpdate = plugin
-        ? pluginsToUpdate.filter(({ spec, effectiveSpec }) =>
-            nativeIdentityMatches(plugin, spec, effectiveSpec))
-        : pluginsToUpdate;
-
-      if (plugin && toUpdate.length === 0) {
-        const error = `Plugin not found: ${plugin}`;
-        if (jsonMode) {
-          jsonOutput({ success: false, command: 'plugin update', error });
-          process.exit(1);
-        }
-        console.error(`Error: ${error}`);
-        process.exit(1);
+      const toUpdate = await selectPluginDeclarations(plugin, scope);
+      if (action === 'check') {
+        await runPluginCheck(toUpdate, updateContext, jsonMode);
+        return;
       }
 
       if (toUpdate.length === 0) {
@@ -1745,11 +1717,7 @@ const pluginUpdateCmd = command({
         const workspacePath =
           pluginScope === 'project' ? process.cwd() : undefined;
         return {
-          parsePluginSpec,
-          getMarketplaceRegistration: (name: string, sourceLocation?: string) =>
-            findMarketplaceRegistration(name, sourceLocation, workspacePath),
-          validateMarketplaceAccess: getMarketplaceAccessError,
-          parseMarketplaceManifest,
+          ...pluginCheckDeps(workspacePath),
           updateMarketplace: (name: string) =>
             updateMarketplace(name, workspacePath, {}, updateContext),
         };
@@ -1771,40 +1739,32 @@ const pluginUpdateCmd = command({
         if (progressiveOutput) {
           console.log(`Checking plugin source: ${declarationLabel(entry)}`);
         }
-        const config = configs[entry.scope];
-        if (config) {
-          const declaration = config.plugins[entry.configIndex] ?? entry.spec;
-          const plan = buildPluginSyncPlans(
-            [declaration],
-            config.clients,
-            entry.scope,
-          ).plans[0];
-          const preflightErrors = await preflightNativePluginDeclaration(
-            declaration,
-            config.clients,
-            entry.scope,
-            process.cwd(),
+        const { declaration, clients, plan } = entry;
+        const preflightErrors = await preflightNativePluginDeclaration(
+          declaration,
+          clients,
+          entry.scope,
+          process.cwd(),
+        );
+        if (preflightErrors.length > 0) {
+          throw new Error(
+            `Native preflight failed before update: ${preflightErrors.join('; ')}`,
           );
-          if (preflightErrors.length > 0) {
-            throw new Error(
-              `Native preflight failed before update: ${preflightErrors.join('; ')}`,
-            );
+        }
+        if (plan?.nativeClients.length) {
+          nativeTargets[entry.scope].push(plan.source);
+          // Native state is outside a Git checkout, so a current checkout can
+          // still need native reconciliation. Keep these available.
+          checks.set(key, { plugin: entry.spec, status: 'available' });
+          if (!plan.clients.length) {
+            nativeOnly.add(key);
           }
-          if ((plan?.nativeClients.length ?? 0) > 0) {
-            nativeTargets[entry.scope].push(plan?.source ?? entry.effectiveSpec);
-            // Native state is outside a Git checkout, so a current checkout can
-            // still need native reconciliation. Keep these available.
-            checks.set(key, { plugin: entry.spec, status: 'available' });
-            if (plan?.clients.length === 0) {
-              nativeOnly.add(key);
-            }
-            continue;
-          }
+          continue;
         }
         checks.set(
           key,
           await checkPluginUpdate(
-            pluginUpdateSource(entry),
+            entry.effectiveSpec,
             depsByScope[entry.scope],
             updateContext,
           ),
@@ -1834,6 +1794,7 @@ const pluginUpdateCmd = command({
       };
 
       const syncedScopes = new Set<'project' | 'user'>();
+      const blockedScopes = new Set<'project' | 'user'>();
       for (const entry of toUpdate) {
         const { spec: pluginSpec, scope: pluginScope } = entry;
         const key = declarationKey(entry);
@@ -1864,7 +1825,7 @@ const pluginUpdateCmd = command({
         } else {
           announceDeclaration(entry);
           result = await applyPluginUpdate(
-            pluginUpdateSource(entry),
+            entry.effectiveSpec,
             depsByScope[pluginScope],
             updateContext,
           );
@@ -1883,6 +1844,8 @@ const pluginUpdateCmd = command({
           // artifacts are materialized; retry reconciliation for skipped work too.
           syncedScopes.add(pluginScope);
         }
+        // Scope-wide sync would otherwise retry the failed checkout via a sibling.
+        if (!result.success && isGitHubShorthand(entry.effectiveSpec)) blockedScopes.add(pluginScope);
         results.push(result);
       }
 
@@ -1894,7 +1857,7 @@ const pluginUpdateCmd = command({
         Record<'project' | 'user', NativeEffectData[]>
       > = {};
       if (
-        syncedScopes.has('project') || nativeTargets.project.length > 0
+        !blockedScopes.has('project') && (syncedScopes.has('project') || nativeTargets.project.length > 0)
       ) {
         const { ok, syncData } = await runSyncAndPrint(
           {
@@ -1915,7 +1878,7 @@ const pluginUpdateCmd = command({
         nativeEffects.project = syncData.nativeResources?.effects ?? [];
       }
       if (
-        syncedScopes.has('user') || nativeTargets.user.length > 0
+        !blockedScopes.has('user') && (syncedScopes.has('user') || nativeTargets.user.length > 0)
       ) {
         const { ok, syncData } = await runUserSyncAndPrint(
           {
@@ -1988,17 +1951,34 @@ const pluginUpdateCmd = command({
     } catch (error) {
       if (error instanceof Error) {
         if (jsonMode) {
-          jsonOutput({ success: false, command: 'plugin update', error: error.message });
+          jsonOutput({ success: false, command: commandName, error: error.message });
           process.exit(1);
         }
-        console.error(`Error: ${error.message}`);
+        console.error(`Error: ${terminalSafe(error.message)}`);
         process.exit(1);
       }
       throw error;
     } finally {
       updateContext.dispose();
     }
+  };
+}
+
+const pluginCheckCmd = command({
+  name: 'check',
+  description: buildDescription(pluginCheckMeta),
+  args: pluginSelection,
+  handler: pluginHandler('check'),
+});
+
+const pluginUpdateCmd = command({
+  name: 'update',
+  description: buildDescription(pluginUpdateMeta),
+  args: {
+    yes: flag({ long: 'yes', short: 'y', description: 'Approve legacy VS Code repository write-back without prompting' }),
+    ...pluginSelection,
   },
+  handler: pluginHandler('update'),
 });
 
 // =============================================================================
@@ -2011,6 +1991,7 @@ export const pluginCmd = conciseSubcommands({
   cmds: {
     install: pluginInstallCmd,
     uninstall: pluginUninstallCmd,
+    check: pluginCheckCmd,
     update: pluginUpdateCmd,
     marketplace: marketplaceCmd,
     list: pluginListCmd,

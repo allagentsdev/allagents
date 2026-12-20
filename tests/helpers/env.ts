@@ -16,3 +16,13 @@ export function stubHomeDir(path: string): () => void {
     else process.env.ALLAGENTS_TEST_HOME = originalTestHome;
   };
 }
+
+/** Git hooks can export repository paths that override the fixture's cwd. */
+export function gitFixtureEnv() {
+  const env = { ...process.env };
+  for (const key of [
+    'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE',
+  ]) delete env[key];
+  return env;
+}

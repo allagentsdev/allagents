@@ -43,6 +43,7 @@ import {
   pruneEnabledSkillsForPlugin,
   resolveGitHubIdentity,
   setPluginMcpServersExcludedInConfig,
+  setPluginSkillsModeInConfig,
   upsertGitHubPluginSourceAllowlistInConfig,
   writeWorkspaceConfigAtomically,
 } from './workspace-modify.js';
@@ -875,6 +876,7 @@ export async function setUserPluginSkillsMode(
   pluginName: string,
   mode: 'allowlist' | 'blocklist',
   skillNames: string[],
+  target?: { index: number; effectiveSource: string },
 ): Promise<ModifyResult> {
   await ensureUserWorkspace();
   const configPath = getUserWorkspaceConfigPath();
@@ -883,25 +885,8 @@ export async function setUserPluginSkillsMode(
     return await withWorkspaceConfigMutation(configPath, async (): Promise<ModifyResult> => {
       const config = await parseUserWorkspaceConfigForEdit(configPath);
 
-      const index = findPluginEntryByName(config, pluginName);
-      if (index === -1) {
-        return {
-          success: false,
-          error: `Plugin '${pluginName}' not found in user workspace config`,
-        };
-      }
-
-      const entry = ensureObjectPluginEntry(config, index);
-
-      if (mode === 'allowlist') {
-        // Always set the array to preserve allowlist mode, even if empty
-        entry.skills = [...skillNames];
-      } else {
-        // For blocklist, clear the field if no exclusions (= all enabled)
-        entry.skills =
-          skillNames.length > 0 ? { exclude: [...skillNames] } : undefined;
-      }
-
+      const result = setPluginSkillsModeInConfig(config, pluginName, mode, skillNames, target);
+      if (!result.success) return result;
       await writeWorkspaceConfig(configPath, config);
       return { success: true };
     });

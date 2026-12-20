@@ -264,7 +264,7 @@ export async function getNativePluginSources(
  */
 export async function getAllSkillsFromPlugins(
   workspacePath: string = process.cwd(),
-  options: { readOnly?: boolean } = {},
+  options: { readOnly?: boolean; configurationIndex?: number } = {},
 ): Promise<SkillInfo[]> {
   const configPath = join(workspacePath, CONFIG_DIR, WORKSPACE_CONFIG_FILE);
 
@@ -287,7 +287,8 @@ export async function getAllSkillsFromPlugins(
 
   // `plugins` is optional in hand-written and profile-only configs; the schema
   // defaults it to [], but this reader consumes the raw YAML.
-  for (const pluginEntry of config.plugins ?? []) {
+  for (const [index, pluginEntry] of (config.plugins ?? []).entries()) {
+    if (options.configurationIndex !== undefined && options.configurationIndex !== index) continue;
     const pluginSource = getPluginSource(pluginEntry);
     const effectiveSource = getEffectivePluginSource(pluginEntry);
     if (

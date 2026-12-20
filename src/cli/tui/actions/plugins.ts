@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { syncUserWorkspace, syncProjectWorkspace } from '../../project-sync.js';
 import { withPluginProgress } from '../../plugin-progress.js';
 import * as p from '@clack/prompts';
@@ -26,7 +27,6 @@ import {
 import {
   buildPluginSyncPlans,
   preflightNativePluginDeclaration,
-  validateAllPlugins,
   type SyncResult,
 } from '../../../core/sync.js';
 import { syncMcpOnly, syncUserMcpOnly } from '../../../core/mcp-sync.js';
@@ -36,9 +36,6 @@ import {
   addMarketplace,
   removeMarketplace,
   updateMarketplace,
-  findMarketplaceRegistration,
-  getMarketplaceAccessError,
-  parsePluginSpec,
   isPluginSpec,
   type MarketplaceEntry,
   type MarketplacePluginsResult,
@@ -49,7 +46,6 @@ import { settleNativePluginUpdate } from '../../native-plugin-update.js';
 import { UpdateContext } from '../../../core/update-context.js';
 import { terminalSafe } from '../../terminal-output.js';
 import { formatVerboseSyncLines } from '../../format-sync.js';
-import { parseMarketplaceManifest } from '../../../utils/marketplace-manifest-parser.js';
 import { getWorkspaceStatus } from '../../../core/status.js';
 import { getAllSkillsFromPlugins, getNativePluginSources, discoverSkillNames, NATIVE_SKILL_SELECTION_ERROR } from '../../../core/skills.js';
 import {
@@ -57,9 +53,8 @@ import {
   WORKSPACE_CONFIG_FILE,
   getHomeDir,
 } from '../../../constants.js';
-import { getPluginSource, type ClientEntry, type PluginEntry } from '../../../models/workspace-config.js';
+import { getEffectivePluginSource, getPluginSource, pluginUsesNativeInstall, type ClientEntry, type PluginEntry } from '../../../models/workspace-config.js';
 import { findHostById, mcpClientIdsForScope } from '../../../models/client-mapping.js';
-import { readPluginMcpConfig } from '../../../core/vscode-mcp.js';
 import type { TuiContext } from '../context.js';
 import type { TuiCache } from '../cache.js';
 import { removeInstalledSkill } from '../../skill-removal.js';
@@ -86,7 +81,9 @@ import {
   type InstallScope,
 } from '../../install-target.js';
 import { createClackInstallTargetPromptPort } from '../install-target-prompts.js';
-import { formatPluginSource, getPluginDisplayName } from '../../../utils/plugin-path.js';
+import { formatPluginSource, getPluginDisplayName, isRemotePluginSource } from '../../../utils/plugin-path.js';
+import { inspectFilePlugin, pluginInspectionLines } from '../../plugin-inspection.js';
+import { checkDeclaredPlugin, formatPluginCheck, pluginCheckDeps } from '../../plugin-check.js';
 import { getPluginPresentation } from '../plugin-display.js';
 
 const { select, text, confirm, multiselect, autocomplete } = p;
@@ -101,11 +98,7 @@ function createUpdateDeps(
   cache?: TuiCache,
 ) {
   return {
-    parsePluginSpec,
-    getMarketplaceRegistration: (name: string, sourceLocation?: string) =>
-      findMarketplaceRegistration(name, sourceLocation, workspacePath),
-    validateMarketplaceAccess: getMarketplaceAccessError,
-    parseMarketplaceManifest,
+    ...pluginCheckDeps(workspacePath),
     updateMarketplace: async (name: string) => {
       const result = await updateMarketplace(
         name,
@@ -665,10 +658,13 @@ function describePluginInstall(
   entry: PluginEntry,
   clients: ClientEntry[],
   scope: 'project' | 'user',
-): { clients: string; methods: string } {
+) {
   const plan = buildPluginSyncPlans([entry], clients, scope).plans[0];
-  if (!plan) return { clients: '', methods: '' };
+  if (!plan) return { clients: '', methods: '', file: false, native: false, supportsMcp: false };
   return {
+    file: plan.clients.length > 0,
+    supportsMcp: plan.clients.some((client) => mcpClientIdsForScope(scope).includes(client)),
+    native: pluginUsesNativeInstall(entry, clients),
     clients: [...new Set([...plan.nativeClients, ...plan.clients])]
       .map((client) => findHostById(client)?.name ?? client).join(', '),
     methods: [
@@ -757,63 +753,10 @@ export async function runPlugins(context: TuiContext, cache?: TuiCache): Promise
   }
 }
 
-/**
- * Determine the current skills mode for a plugin.
- * Returns 'allowlist' if the plugin uses an explicit skill list,
- * or 'blocklist' if it uses exclude or has no skills config.
- */
-async function getPluginSkillsMode(
-  pluginSource: string,
-  scope: 'project' | 'user',
-  workspacePath: string,
-): Promise<'allowlist' | 'blocklist'> {
-  const effectivePath = scope === 'user' ? getHomeDir() : workspacePath;
-  const allSkills = await getAllSkillsFromPlugins(effectivePath);
-  const pluginSkills = allSkills.filter((s) => s.pluginSource === pluginSource);
-  const first = pluginSkills[0];
-  if (first && first.pluginSkillsMode === 'allowlist') {
-    return 'allowlist';
-  }
-  return 'blocklist';
-}
-
 interface PluginMcpSelection {
   names: string[];
   excluded: string[];
   retryRequired?: boolean;
-}
-
-/**
- * Resolve only this installed declaration, and only when it has file-installed
- * clients. A native install may have a .mcp.json but never has per-server
- * controls in allagents.
- */
-async function getPluginMcpSelection(
-  source: string,
-  scope: 'project' | 'user',
-  workspacePath: string,
-  configurationIndex: number,
-): Promise<PluginMcpSelection | null> {
-  const root = scope === 'user' ? getHomeDir() : workspacePath;
-  const config = scope === 'user'
-    ? await getUserWorkspaceConfig()
-    : await parseWorkspaceConfig(join(root, CONFIG_DIR, WORKSPACE_CONFIG_FILE));
-  if (!config) return null;
-  const entry = config.plugins[configurationIndex];
-  if (!entry || getPluginSource(entry) !== source) return null;
-  const plan = buildPluginSyncPlans([entry], config.clients, scope).plans[0];
-  const mcpClients = mcpClientIdsForScope(scope);
-  if (!plan?.clients.some((client) => mcpClients.includes(client))) return null;
-
-  const [validated] = await validateAllPlugins([plan], root, true);
-  if (!validated?.success) return null;
-  const servers = readPluginMcpConfig(validated.resolved, validated.components, validated.exclude);
-  const names = Object.keys(servers ?? {});
-  if (names.length === 0) return null;
-  return {
-    names,
-    excluded: typeof entry === 'string' ? [] : entry.mcpServers?.exclude ?? [],
-  };
 }
 
 async function runPluginMcpSelection(
@@ -910,25 +853,35 @@ async function runPluginDetail(
   cache?: TuiCache,
 ): Promise<void> {
   let mcpSelection: PluginMcpSelection | null | undefined;
+  let lastContents = '';
   p.note(terminalSafe(pluginSource), 'Source');
 
+  const workspacePath = context.workspacePath ?? process.cwd();
+  function declarationChanged() {
+    cache?.invalidate();
+    p.note('The plugin declaration changed. Select it again.', 'Plugins');
+  }
+
   while (true) {
-    const workspacePath = context.workspacePath ?? process.cwd();
-    const native = (await getNativePluginSources(
-      scope === 'user' ? getHomeDir() : workspacePath,
-      scope,
-    )).has(pluginSource);
-    const currentMode = native
-      ? null
-      : await getPluginSkillsMode(pluginSource, scope, workspacePath);
-    if (mcpSelection === undefined) {
-      mcpSelection = await getPluginMcpSelection(pluginSource, scope, workspacePath, index);
-    }
     const config = await getPluginConfiguration(scope, workspacePath);
     const entry = config?.plugins[index];
-    const install = config && entry && getPluginSource(entry) === pluginSource
-      ? describePluginInstall(entry, config.clients, scope).methods
-      : '';
+    if (!config || !entry || getPluginSource(entry) !== pluginSource) return declarationChanged();
+    const { methods: install, file, native, supportsMcp } = describePluginInstall(entry, config.clients, scope);
+    const effectiveSpec = getEffectivePluginSource(entry);
+    const canCheck = file && (isRemotePluginSource(effectiveSpec) || isPluginSpec(effectiveSpec));
+    const currentMode = typeof entry !== 'string' && Array.isArray(entry.skills)
+      ? 'allowlist' : 'blocklist';
+    if (file) {
+      const { info, serverNames } = await inspectFilePlugin(entry, config, scope, workspacePath);
+      if (!mcpSelection?.retryRequired) {
+        mcpSelection = supportsMcp && serverNames.length
+          ? { names: serverNames, excluded: typeof entry === 'string' ? [] : entry.mcpServers?.exclude ?? [] }
+          : null;
+      }
+      const contents = pluginInspectionLines(info).join('\n');
+      if (contents && contents !== lastContents) p.note(contents, native ? 'File installation' : 'Contents');
+      lastContents = contents;
+    }
     const autoEnableLabel = currentMode === 'allowlist'
       ? 'Auto-enable new skills: OFF'
       : 'Auto-enable new skills: ON';
@@ -945,6 +898,7 @@ async function runPluginDetail(
         ...(!native
           ? [{ label: autoEnableLabel, value: 'toggle_auto_enable' as const }]
           : []),
+        ...(canCheck ? [{ label: 'Check for updates', value: 'check' as const }] : []),
         { label: 'Update', value: 'update' as const },
         { label: 'Remove', value: 'remove' as const },
         { label: 'Back', value: 'back' as const },
@@ -972,44 +926,37 @@ async function runPluginDetail(
       continue;
     }
 
+    if (action === 'check' || action === 'toggle_auto_enable') {
+      const latest = await getPluginConfiguration(scope, workspacePath);
+      if (!isDeepStrictEqual(latest?.plugins[index], entry) ||
+          !isDeepStrictEqual(latest?.clients, config.clients)) return declarationChanged();
+    }
+
     if (action === 'toggle_auto_enable') {
       const effectivePath = scope === 'user' ? getHomeDir() : workspacePath;
-      const allSkills = await getAllSkillsFromPlugins(effectivePath);
-      const pluginSkills = allSkills.filter((s) => s.pluginSource === pluginSource);
-
+      const pluginSkills = await getAllSkillsFromPlugins(effectivePath, {
+        configurationIndex: index, readOnly: true,
+      });
       const firstSkill = pluginSkills[0];
-      if (!firstSkill) {
+      if (!firstSkill || firstSkill.pluginSource !== pluginSource) {
         p.note('No skills found in this plugin.', 'Skills');
         continue;
       }
 
-      const pluginName = firstSkill.pluginName;
       const s = p.spinner();
-
-      if (currentMode === 'allowlist') {
-        // Switching to blocklist (OFF → ON): collect currently disabled skills
-        const disabledNames = pluginSkills.filter((sk) => sk.disabled).map((sk) => sk.name);
-        s.start('Switching to auto-enable...');
-        const result = scope === 'user'
-          ? await setUserPluginSkillsMode(pluginName, 'blocklist', disabledNames)
-          : await setPluginSkillsMode(pluginName, 'blocklist', disabledNames, workspacePath);
-        if (!result.success) {
-          s.stop('Failed');
-          p.note(result.error ?? 'Unknown error', 'Error');
-          continue;
-        }
-      } else {
-        // Switching to allowlist (ON → OFF): collect currently enabled skills
-        const enabledNames = pluginSkills.filter((sk) => !sk.disabled).map((sk) => sk.name);
-        s.start('Switching to manual approval...');
-        const result = scope === 'user'
-          ? await setUserPluginSkillsMode(pluginName, 'allowlist', enabledNames)
-          : await setPluginSkillsMode(pluginName, 'allowlist', enabledNames, workspacePath);
-        if (!result.success) {
-          s.stop('Failed');
-          p.note(result.error ?? 'Unknown error', 'Error');
-          continue;
-        }
+      const autoEnable = currentMode === 'allowlist';
+      const mode = autoEnable ? 'blocklist' : 'allowlist';
+      const names = pluginSkills.filter((skill) => skill.disabled === autoEnable)
+        .map((skill) => skill.skillSubpath);
+      const target = { index, effectiveSource: effectiveSpec };
+      s.start(autoEnable ? 'Switching to auto-enable...' : 'Switching to manual approval...');
+      const result = scope === 'user'
+        ? await setUserPluginSkillsMode(firstSkill.pluginName, mode, names, target)
+        : await setPluginSkillsMode(firstSkill.pluginName, mode, names, workspacePath, target);
+      if (!result.success) {
+        s.stop('Failed');
+        p.note(result.error ?? 'Unknown error', 'Error');
+        continue;
       }
 
       // Sync
@@ -1027,6 +974,25 @@ async function runPluginDetail(
 
       const newMode = currentMode === 'allowlist' ? 'ON' : 'OFF';
       p.note(`Auto-enable new skills: ${newMode}`, 'Updated');
+      continue;
+    }
+
+    if (action === 'check') {
+      const updateContext = new UpdateContext();
+      const spinner = p.spinner();
+      spinner.start(`Checking ${name}`);
+      try {
+        const result = await checkDeclaredPlugin({
+          spec: pluginSource, effectiveSpec, scope, configIndex: index, workspacePath, file, native,
+        }, updateContext);
+        spinner.stop(result.status === 'failed' ? 'Check failed' : 'Check complete');
+        p.note(formatPluginCheck(result), name);
+      } catch (error) {
+        spinner.stop('Check failed');
+        p.note(terminalSafe(error instanceof Error ? error.message : error), 'Error');
+      } finally {
+        updateContext.dispose();
+      }
       continue;
     }
 

@@ -741,6 +741,34 @@ describe('checkPluginUpdate', () => {
     expect(stale.status).toBe('available');
   });
 
+  it('checks only the external checkout when update skips the generic Git catalog', async () => {
+    const revision = resolved('a'.repeat(40));
+    const result = await checkPluginUpdate(
+      'external@catalog',
+      checkDeps({
+        inspect: true,
+        getMarketplaceRegistration: async () => ({
+          key: 'catalog',
+          registryPath: '/mock/.allagents/marketplaces.json',
+          entry: {
+            name: 'catalog',
+            path: '/mock/catalog',
+            source: { type: 'git', location: 'https://example.org/team/catalog.git' },
+          },
+        }),
+        parseMarketplaceManifest: async () => ({
+          success: true,
+          data: { plugins: [{ name: 'external', source: { url: 'https://github.com/external/repo' } }] },
+        }),
+        resolveRemoteRevision: revision,
+        checkRepositoryHealth: healthy('a'.repeat(40)),
+      }),
+      new UpdateContext(),
+    );
+    expect(result.status).toBe('up-to-date');
+    expect(revision).toHaveBeenCalledTimes(1);
+  });
+
   it('reports a declaration with no remote source as not-remote', async () => {
     const result = await checkPluginUpdate('./local/plugin', checkDeps());
 

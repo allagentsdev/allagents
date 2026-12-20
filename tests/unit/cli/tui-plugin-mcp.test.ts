@@ -84,6 +84,23 @@ afterEach(async () => {
 });
 
 describe('installed plugin MCP selection', () => {
+  test('opening details leaves an invalid marketplace registration untouched', async () => {
+    const source = 'tools@catalog';
+    await configAt('project', [source]);
+    const registry = join(workspace, '.allagents/marketplaces.json');
+    const original = JSON.stringify({
+      version: 1,
+      marketplaces: {
+        catalog: { name: 'catalog', path: first, source: { type: 'github', location: 'owner/catalog' } },
+      },
+    });
+    await writeFile(registry, original);
+    updateSelectResponses.push(`project:${source}`, 'back', '__back__');
+    await runPlugins(context(), statusCache('project', source));
+    expect(updateSelectMock.mock.calls[1]?.[0].options.some((item) => item.value === 'mcp_servers')).toBe(false);
+    expect(await readFile(registry, 'utf8')).toBe(original);
+  });
+
   test('offers only the selected file plugin servers and persists exclusions without touching a same-name plugin', async () => {
     const path = await configAt('project', [
       { source: first, install: 'file', skills: { exclude: ['some-skill'] }, ref: 'v1' },

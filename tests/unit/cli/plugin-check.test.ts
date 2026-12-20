@@ -1,3 +1,4 @@
+import { gitFixtureEnv } from '../../helpers/env.js';
 import { expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +13,7 @@ test('plugin check distinguishes changed, current, native and local sources befo
     const cache = join(home, '.allagents/plugins/marketplaces/owner-demo');
     const global = join(root, 'gitconfig');
     const env = {
-      ...process.env, HOME: home, USERPROFILE: home, ALLAGENTS_TEST_HOME: home,
+      ...gitFixtureEnv(), HOME: home, USERPROFILE: home, ALLAGENTS_TEST_HOME: home,
       GIT_CONFIG_GLOBAL: global, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
     };
     function run(cwd: string, ...args: string[]) {
@@ -33,9 +34,21 @@ test('plugin check distinguishes changed, current, native and local sources befo
     mkdirSync(join(upstream, 'skills/review'), { recursive: true });
     writeFileSync(join(upstream, 'skills/review/SKILL.md'), '---\nname: review\ndescription: Review\n---\n');
     writeFileSync(join(upstream, 'plugin.json'), '{"name":"demo","version":"1.0.0"}');
+    for (const directory of ['plugins', 'extensions']) {
+      mkdirSync(join(upstream, directory, 'tools'), { recursive: true });
+      writeFileSync(join(upstream, directory, 'tools/plugin.json'), '{"name":"tools"}');
+    }
     run(upstream, 'git', 'add', '.');
     run(upstream, 'git', 'commit', '-m', 'initial');
     run(root, 'git', 'clone', 'https://github.com/owner/demo.git', cache);
+    const catalog = join(home, '.allagents/plugins/marketplaces/catalog');
+    run(root, 'git', 'clone', 'https://github.com/owner/demo.git', catalog);
+    writeFileSync(join(project, '.allagents/marketplaces.json'), JSON.stringify({
+      version: 1,
+      marketplaces: {
+        catalog: { name: 'catalog', path: catalog, source: { type: 'github', location: 'owner/demo' } },
+      },
+    }));
     const current = run(cache, 'git', 'rev-parse', 'HEAD');
     const index = readFileSync(join(cache, '.git/index'));
     const first = JSON.parse(run(project, process.execPath, cli, '--json', 'plugin', 'check', 'owner/demo'));
@@ -55,6 +68,14 @@ test('plugin check distinguishes changed, current, native and local sources befo
     const list = () => JSON.parse(run(project, process.execPath, cli, '--json', 'plugin', 'list')).data.plugins.find((row: {spec: string}) => row.spec === 'owner/demo');
     expect(list()).toMatchObject({ revision: current, version: '1.0.0', components: { skills: 1 } });
     expect(existsSync(join(project, '.allagents/sync-state.json'))).toBe(false);
+    writeFileSync(join(project, '.allagents/workspace.yaml'),
+      'version: 2\nrepositories: []\nclients: [codex]\nplugins: [tools@https://github.com/owner/demo, tools@owner/demo/extensions]\n');
+    const directoryChecks = JSON.parse(run(project, process.execPath, cli, '--json', 'plugin', 'check'));
+    for (const result of directoryChecks.data.results) {
+      expect(result).toMatchObject({ status: 'available', compareUrl: all.data.results[0].compareUrl });
+    }
+    expect(directoryChecks.data.results).toHaveLength(2);
+    expect(existsSync(join(catalog, '.git/FETCH_HEAD'))).toBe(false);
     writeFileSync(join(project, '.allagents/workspace.yaml'), 'version: 2\nrepositories: []\nclients: [codex]\nplugins: [owner/demo]\n');
     run(project, process.execPath, cli, 'plugin', 'update', 'owner/demo');
     expect(list()).toMatchObject({ revision: next, version: '1.1.0' });

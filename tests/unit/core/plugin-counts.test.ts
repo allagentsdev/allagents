@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { countPluginComponents } from '../../../src/core/plugin-counts.js';
+import { inspectPluginComponents } from '../../../src/core/plugin-counts.js';
 import { PORTABLE_PLUGIN_SCHEMA } from '../../../src/core/portable-plugin.js';
+
+async function countPluginComponents(...args: Parameters<typeof inspectPluginComponents>) {
+  return (await inspectPluginComponents(...args)).counts;
+}
 
 describe('plugin component counts', () => {
   let dir: string;

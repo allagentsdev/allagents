@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { getHomeDir } from '../constants.js';
 import type { MarketplacePluginEntry } from '../models/marketplace-manifest.js';
@@ -12,7 +12,7 @@ import {
 } from '../utils/plugin-path.js';
 import { resolveHeadSha } from './plugin.js';
 import { isPluginSpec, isUnsafePluginRoot, resolvePluginSpec } from './marketplace.js';
-import { selectPluginManifest } from './plugin-components.js';
+import { resolvePluginComponents } from './plugin-components.js';
 
 export interface PluginRevision {
   root?: string;
@@ -60,19 +60,10 @@ export async function resolvePluginRevision(
       if (sha && /^(?:[\da-f]{40}|[\da-f]{64})$/.test(sha))
         result.revision = sha;
     }
-    if (!componentPolicy.skillOnly) {
-      const selected = selectPluginManifest(root);
-      const version =
-        (selected === 'portable'
-          ? JSON.parse(readFileSync(join(root, 'plugin.json'), 'utf8')).version
-          : selected?.manifest.version) ?? result.marketplaceEntry?.version;
-      if (
-        typeof version === 'string' &&
-        version.trim() &&
-        !/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(version)
-      ) {
-        result.version = version.trim();
-      }
+    result.components ??= resolvePluginComponents(root, result.marketplaceEntry, componentPolicy);
+    const version = result.components.manifestVersion;
+    if (version?.trim() && !/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(version)) {
+      result.version = version.trim();
     }
   } catch {
     // Metadata is best effort. No cache repair, registration or network fallback.

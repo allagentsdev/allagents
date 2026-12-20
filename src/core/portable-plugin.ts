@@ -212,6 +212,7 @@ export function resolvePortablePlugin(
   const mcp = resolvePortableMcp(root, name, policy, warnings);
   return {
     format: 'portable',
+    ...(isRecord(value) && typeof value.version === 'string' && { manifestVersion: value.version }),
     skills,
     commands: [],
     agents: [],

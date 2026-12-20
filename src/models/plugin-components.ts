@@ -31,6 +31,7 @@ export interface PluginComponentPolicy {
 
 /** Resolved distribution sources. Validation modes never define membership. */
 export interface PluginComponents {
+  manifestVersion?: string;
   /** Canonical Agent Plugins source format, independent of the destination. */
   format?: 'portable';
   skills: string[];

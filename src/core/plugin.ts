@@ -506,6 +506,7 @@ export interface InstalledPluginUpdateResult {
 export interface PluginUpdateCheckDeps extends PluginUpdateFetchDeps {
   /** Report observed revisions and surface failed probes instead of falling back to apply. */
   inspect?: boolean;
+  resolveDirectoryPlugin?: (spec: string, marketplacePath: string) => Promise<{ path: string } | null>;
   parsePluginSpec: (
     spec: string,
   ) => {
@@ -706,9 +707,7 @@ export async function checkPluginUpdate(
   deps: PluginUpdateCheckDeps,
   context?: UpdateContext,
 ): Promise<PluginUpdateCheck> {
-  const parsed = isRemotePluginSource(pluginSpec)
-    ? null
-    : deps.parsePluginSpec(pluginSpec);
+  const parsed = deps.parsePluginSpec(pluginSpec);
   if (!parsed) {
     if (!isRemotePluginSource(pluginSpec)) {
       return { plugin: pluginSpec, status: 'not-remote' };
@@ -751,11 +750,13 @@ export async function checkPluginUpdate(
       )
     : undefined;
   if (!pluginEntry) {
-    if (deps.inspect) return { plugin: pluginSpec, status: 'failed', error: 'Marketplace entry is missing or unreadable' };
-    return { plugin: pluginSpec, status: 'available' };
+    if (!deps.inspect) return { plugin: pluginSpec, status: 'available' };
+    if (!await deps.resolveDirectoryPlugin?.(pluginSpec, marketplace.path)) {
+      return { plugin: pluginSpec, status: 'failed', error: 'Marketplace entry is missing or unreadable' };
+    }
   }
 
-  if (typeof pluginEntry.source === 'string') {
+  if (!pluginEntry || typeof pluginEntry.source === 'string') {
     return {
       plugin: pluginSpec,
       ...(await marketplaceUpdateState(marketplace, deps, context)),
@@ -1033,9 +1034,7 @@ export async function applyPluginUpdate(
       : (deps.fetchFn ?? fetchPlugin);
 
   // Handle plugin@marketplace format
-  const parsed = isRemotePluginSource(pluginSpec)
-    ? null
-    : deps.parsePluginSpec(pluginSpec);
+  const parsed = deps.parsePluginSpec(pluginSpec);
   if (!parsed) {
     // A direct remote source or local path
     if (isRemotePluginSource(pluginSpec)) {

@@ -55,7 +55,7 @@ import {
   getWorkspaceStatus,
   type NativePluginStatus,
 } from '../../core/status.js';
-import { checkDeclaredPlugin, type DeclaredPluginCheck, formatPluginCheck, pluginCheckDeps } from '../plugin-check.js';
+import { pluginCheckDeps, runPluginCheck, type PluginUpdateEntry } from '../plugin-check.js';
 import { isJsonMode, jsonOutput } from '../json-output.js';
 import { syncUserWorkspace, syncProjectWorkspace, type CliSyncOptions } from '../project-sync.js';
 import { terminalSafe } from '../terminal-output.js';
@@ -316,18 +316,17 @@ async function hasTrackedNativeTarget(
   );
 }
 
+async function loadPluginConfig(scope: 'user' | 'project') {
+  if (scope === 'user') return getUserWorkspaceConfig();
+  const path = join(process.cwd(), CONFIG_DIR, WORKSPACE_CONFIG_FILE);
+  return existsSync(path) ? parseWorkspaceConfig(path) : null;
+}
+
 async function configuredPluginTarget(
   target: string,
   scope: 'user' | 'project',
 ): Promise<string | undefined> {
-  const config =
-    scope === 'user'
-      ? await getUserWorkspaceConfig()
-      : existsSync(join(process.cwd(), CONFIG_DIR, WORKSPACE_CONFIG_FILE))
-        ? await parseWorkspaceConfig(
-            join(process.cwd(), CONFIG_DIR, WORKSPACE_CONFIG_FILE),
-          )
-        : null;
+  const config = await loadPluginConfig(scope);
   const matches = (config?.plugins ?? [])
     .map(getPluginSource)
     .filter((source) => nativeIdentityMatches(target, source, source));
@@ -1084,11 +1083,12 @@ const pluginListCmd = command({
       for (const plugin of plugins) {
         const declaration = declarations.get(sourceKey(plugin.effectiveSpec, plugin.scope));
         if (!declaration) continue;
-        plugin.inspection = await inspectFilePlugin(
+        const { info } = await inspectFilePlugin(
           declaration.entry, declaration.config, plugin.scope, process.cwd(),
         );
         // One merged row can cover different component selections per client.
-        if (declaration.multiple) delete plugin.inspection.components;
+        if (declaration.multiple) delete info.components;
+        plugin.inspection = info;
       }
 
       if (isJsonMode()) {
@@ -1615,7 +1615,33 @@ const pluginUninstallCmd = command({
 // plugin update
 // =============================================================================
 
-type PluginUpdateEntry = Pick<InstalledPluginInfo, 'spec' | 'effectiveSpec' | 'scope'> & { configIndex: number };
+async function selectPluginDeclarations(plugin?: string, scope?: string) {
+  if (scope && !['project', 'user', 'all'].includes(scope)) {
+    throw new Error(`Invalid scope '${scope}'. Must be 'user', 'project', or 'all'.`);
+  }
+  const entries: PluginUpdateEntry[] = [];
+  for (const target of ['project', 'user'] as const) {
+    if (scope !== 'all' && (scope || 'project') !== target) continue;
+    if (target === 'project' && isUserConfigPath(process.cwd())) continue;
+    const config = await loadPluginConfig(target);
+    if (!config) continue;
+    for (const [configIndex, declaration] of config.plugins.entries()) {
+      const spec = getPluginSource(declaration);
+      const effectiveSpec = getEffectivePluginSource(declaration);
+      if (plugin && !nativeIdentityMatches(plugin, spec, effectiveSpec)) continue;
+      const { plans, errors } = buildPluginSyncPlans([declaration], config.clients, target);
+      entries.push({
+        spec, effectiveSpec, scope: target, configIndex, declaration,
+        clients: config.clients, plan: plans[0], errors,
+      });
+    }
+  }
+  if (plugin && !entries.length) {
+    assertPluginSourceNoCredentials(plugin);
+    throw new Error(`Plugin not found: ${plugin}`);
+  }
+  return entries;
+}
 
 const pluginSelection = {
   plugin: positional({ type: optional(string), displayName: 'plugin' }),
@@ -1629,106 +1655,9 @@ function pluginHandler(action: 'check' | 'update') {
     const jsonMode = isJsonMode();
     const progressiveOutput = Boolean(process.stdout.isTTY) && !jsonMode;
     try {
-      if (
-        scope &&
-        scope !== 'user' &&
-        scope !== 'project' &&
-        scope !== 'all'
-      ) {
-        throw new Error(
-          `Invalid scope '${scope}'. Must be 'user', 'project', or 'all'.`,
-        );
-      }
-      // Determine which plugins to update based on scope
-      const updateAll = scope === 'all';
-      const updateUser = scope === 'user' || updateAll;
-      const updateProject = scope === 'project' || (!scope && !updateAll) || updateAll;
-
-      // Collect installed plugins based on scope
-      const pluginsToUpdate: PluginUpdateEntry[] = [];
-      const addPluginToUpdate = (
-        declaration: PluginEntry,
-        pluginScope: 'project' | 'user',
-        configIndex: number,
-      ) => {
-        pluginsToUpdate.push({
-          spec: getPluginSource(declaration),
-          effectiveSpec: getEffectivePluginSource(declaration),
-          scope: pluginScope,
-          configIndex,
-        });
-      };
-
-      const configs: Partial<
-        Record<'project' | 'user', WorkspaceConfig>
-      > = {};
-
-      // Include declarations, including native-only sources that have no
-      // generic installed-plugin cache entry.
-      if (updateProject && !isUserConfigPath(process.cwd())) {
-        const configPath = join(
-          process.cwd(),
-          CONFIG_DIR,
-          WORKSPACE_CONFIG_FILE,
-        );
-        if (existsSync(configPath)) {
-          const config = await parseWorkspaceConfig(configPath);
-          configs.project = config;
-          for (const [configIndex, entry] of config.plugins.entries()) {
-            addPluginToUpdate(entry, 'project', configIndex);
-          }
-        }
-      }
-
-      if (updateUser) {
-        const userConfig = await getUserWorkspaceConfig();
-        if (userConfig) {
-          configs.user = userConfig;
-          for (const [configIndex, entry] of userConfig.plugins.entries()) {
-            addPluginToUpdate(entry, 'user', configIndex);
-          }
-        }
-      }
-
-      // Filter to specific plugin if provided
-      const toUpdate = plugin
-        ? pluginsToUpdate.filter(({ spec, effectiveSpec }) =>
-            nativeIdentityMatches(plugin, spec, effectiveSpec))
-        : pluginsToUpdate;
-
-      if (plugin && toUpdate.length === 0) {
-        assertPluginSourceNoCredentials(plugin);
-        throw new Error(`Plugin not found: ${plugin}`);
-      }
-
+      const toUpdate = await selectPluginDeclarations(plugin, scope);
       if (action === 'check') {
-        const results: DeclaredPluginCheck[] = [];
-        const summary = { available: 0, 'up-to-date': 0, local: 0, unknown: 0, failed: 0 };
-        for (const entry of toUpdate) {
-          const config = configs[entry.scope];
-          if (!config) continue;
-          const { plans, errors } = buildPluginSyncPlans(
-            [config.plugins[entry.configIndex] ?? entry.spec], config.clients, entry.scope,
-          );
-          const file = Boolean(plans[0]?.clients.length);
-          const native = Boolean(plans[0]?.nativeClients.length);
-          const result: DeclaredPluginCheck = errors.length
-            ? { plugin: entry.spec, scope: entry.scope, configIndex: entry.configIndex, file, native, status: 'failed', error: errors.join('; ') }
-            : await checkDeclaredPlugin({ ...entry, workspacePath: process.cwd(), file, native }, updateContext);
-          results.push(result);
-          summary[result.status]++;
-          if (!jsonMode) {
-            console.log(`${terminalSafe(formatPluginSource(entry.effectiveSpec))} (${entry.scope})  ${formatPluginCheck(result)}`);
-          }
-        }
-        if (jsonMode) {
-          jsonOutput({ success: !summary.failed, command: commandName, data: { results, summary } });
-        } else {
-          console.log(results.length
-            ? Object.entries(summary).filter(([, count]) => count > 0).map(([key, count]) => `${count} ${key}`).join(', ')
-            : 'No plugins to check.');
-        }
-        if (summary.failed) process.exitCode = 1;
+        await runPluginCheck(toUpdate, updateContext, jsonMode);
         return;
       }
 
@@ -1809,35 +1738,27 @@ function pluginHandler(action: 'check' | 'update') {
         if (progressiveOutput) {
           console.log(`Checking plugin source: ${declarationLabel(entry)}`);
         }
-        const config = configs[entry.scope];
-        if (config) {
-          const declaration = config.plugins[entry.configIndex] ?? entry.spec;
-          const plan = buildPluginSyncPlans(
-            [declaration],
-            config.clients,
-            entry.scope,
-          ).plans[0];
-          const preflightErrors = await preflightNativePluginDeclaration(
-            declaration,
-            config.clients,
-            entry.scope,
-            process.cwd(),
+        const { declaration, clients, plan } = entry;
+        const preflightErrors = await preflightNativePluginDeclaration(
+          declaration,
+          clients,
+          entry.scope,
+          process.cwd(),
+        );
+        if (preflightErrors.length > 0) {
+          throw new Error(
+            `Native preflight failed before update: ${preflightErrors.join('; ')}`,
           );
-          if (preflightErrors.length > 0) {
-            throw new Error(
-              `Native preflight failed before update: ${preflightErrors.join('; ')}`,
-            );
+        }
+        if (plan?.nativeClients.length) {
+          nativeTargets[entry.scope].push(plan.source);
+          // Native state is outside a Git checkout, so a current checkout can
+          // still need native reconciliation. Keep these available.
+          checks.set(key, { plugin: entry.spec, status: 'available' });
+          if (!plan.clients.length) {
+            nativeOnly.add(key);
           }
-          if ((plan?.nativeClients.length ?? 0) > 0) {
-            nativeTargets[entry.scope].push(plan?.source ?? entry.effectiveSpec);
-            // Native state is outside a Git checkout, so a current checkout can
-            // still need native reconciliation. Keep these available.
-            checks.set(key, { plugin: entry.spec, status: 'available' });
-            if (plan?.clients.length === 0) {
-              nativeOnly.add(key);
-            }
-            continue;
-          }
+          continue;
         }
         checks.set(
           key,

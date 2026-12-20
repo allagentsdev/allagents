@@ -1,3 +1,4 @@
+import { gitFixtureEnv } from '../../helpers/env.js';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -30,7 +31,7 @@ function json(path: string, body: unknown) {
 }
 
 function commit(cwd: string) {
-  const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: gitFixtureEnv() }).trim();
   git('init', '-q');
   git('add', '.');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
@@ -45,7 +46,7 @@ function inspectCheckout(source: string) {
     console.log(JSON.stringify(await resolvePluginRevision(${JSON.stringify(source)}, process.cwd(), 'project')));
   `], {
     cwd: project,
-    env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined },
+    env: gitFixtureEnv(),
     stdout: 'pipe', stderr: 'pipe',
   });
   expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -57,10 +58,12 @@ test('uses the selected local manifest and does not report a parent repository r
   json(join(root, 'plugin.json'), { $schema: PORTABLE_PLUGIN_SCHEMA, name: 'sample', version: 'portable' });
   json(join(root, '.claude-plugin/plugin.json'), { version: 'native' });
   commit(project);
-  expect(await resolvePluginRevision('./local', project, 'project')).toEqual({ root, version: 'native' });
-  expect(await resolvePluginRevision('./local', project, 'project', {skillOnly: true})).toEqual({ root });
+  const local = await resolvePluginRevision('./local', project, 'project');
+  expect(local).toMatchObject({ root, version: 'native' });
+  expect(local.revision).toBeUndefined();
+  expect((await resolvePluginRevision('./local', project, 'project', {skillOnly: true})).version).toBeUndefined();
   rmSync(join(root, '.claude-plugin'), {recursive: true});
-  expect(await resolvePluginRevision('./local', project, 'project')).toEqual({ root, version: 'portable' });
+  expect(await resolvePluginRevision('./local', project, 'project')).toMatchObject({ root, version: 'portable' });
 });
 
 test('reads the selected subdirectory and revision of the ref-specific Git cache only', async () => {
@@ -70,7 +73,7 @@ test('reads the selected subdirectory and revision of the ref-specific Git cache
   json(join(root, 'plugin.json'), { version: '2.3' });
   const revision = commit(cache);
   expect(inspectCheckout('acme/bundle@stable/extensions/demo'))
-    .toEqual({ root, version: '2.3', revision });
+    .toMatchObject({ root, version: '2.3', revision });
   expect(await resolvePluginRevision('acme/bundle@other/extensions/demo', project, 'user')).toEqual({});
   expect(existsSync(getPluginCachePath('acme', 'bundle', 'other'))).toBe(false);
 });
@@ -109,11 +112,11 @@ test('unreadable or unsafe metadata does not expose untrusted versions', async (
   const root = join(home, 'local');
   const path = join(root, 'plugin.json');
   json(path, {version: 'bad\x1b[2J'});
-  expect(await resolvePluginRevision('./local', project, 'user')).toEqual({ root });
+  expect((await resolvePluginRevision('./local', project, 'user')).version).toBeUndefined();
   rmSync(path);
   json(join(home,'outside.json'), {version:'hidden'});
   symlinkSync('../outside.json', path);
-  expect(await resolvePluginRevision('./local', project, 'user')).toEqual({ root });
+  expect((await resolvePluginRevision('./local', project, 'user')).version).toBeUndefined();
 });
 
 test('does not traverse a broad root or a remote subdirectory escaping the checkout', async () => {

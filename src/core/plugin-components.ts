@@ -100,7 +100,7 @@ function firstExisting(root: string, candidates: readonly string[], exclude?: st
   return undefined;
 }
 
-export function selectPluginManifest(root: string): { path: string; manifest: Record<string, unknown> } | 'portable' | undefined {
+function selectPluginManifest(root: string): { path: string; manifest: Record<string, unknown> } | 'portable' | undefined {
   let unsupported: UnsupportedPortableSchemaError | undefined;
   let portable = false;
   for (const candidate of PLUGIN_MANIFEST_PATHS) {
@@ -276,5 +276,13 @@ export function resolvePluginComponents(pluginPath: string, entry?: MarketplaceP
       }
     }
   }
-  return { skills: paths('skills'), commands: paths('commands'), agents: paths('agents'), hooks, hookResources, mcpServers, github: true, legacyRepository, ...(warnings.length > 0 && { warnings }) };
+  const version = manifest?.version ?? selectedEntry?.version;
+  return {
+    ...(typeof version === 'string' && { manifestVersion: version }),
+    skills: paths('skills'),
+    commands: paths('commands'),
+    agents: paths('agents'),
+    hooks, hookResources, mcpServers, github: true, legacyRepository,
+    ...(warnings.length > 0 && { warnings }),
+  };
 }

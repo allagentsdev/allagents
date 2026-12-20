@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { PluginConfigSource } from '../models/plugin-components.js';
 import type { ValidatedPlugin } from './sync.js';
 import type { CopyResult } from './transform.js';
 import { resolvePluginComponents } from './plugin-components.js';
@@ -96,6 +97,28 @@ function withPluginRoot(
   return { version: 1, hooks };
 }
 
+export async function readPluginHookSource(
+  source: PluginConfigSource,
+  root: string,
+  warnings: string[],
+): Promise<CopilotHooksFile | null> {
+  if (!source.path) {
+    return normalizeHooksFile(
+      { version: 1, hooks: source.inline },
+      `${source.declaredIn ?? root}#hooks`,
+      warnings,
+    );
+  }
+  try {
+    return parseHooksFile(await readFile(source.path, 'utf-8'), source.path, warnings);
+  } catch (error) {
+    warnings.push(
+      `Copilot hooks: failed to read ${source.path}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
 export async function collectPluginCopilotHooks(
   plugin: ValidatedPlugin,
   warnings: string[],
@@ -104,23 +127,7 @@ export async function collectPluginCopilotHooks(
   const files: CopilotHooksFile[] = [];
   for (const source of components.hooks) {
     if (isPluginHookSourceExcluded(plugin, source, components.hookResources)) continue;
-    let hooksFile: CopilotHooksFile | null;
-    if (source.path) {
-      try {
-        hooksFile = parseHooksFile(await readFile(source.path, 'utf-8'), source.path, warnings);
-      } catch (error) {
-        warnings.push(
-          `Copilot hooks: failed to read ${source.path}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        return null;
-      }
-    } else {
-      hooksFile = normalizeHooksFile(
-        { version: 1, hooks: source.inline },
-        `${source.declaredIn ?? plugin.resolved}#hooks`,
-        warnings,
-      );
-    }
+    const hooksFile = await readPluginHookSource(source, plugin.resolved, warnings);
     if (!hooksFile) return null;
     files.push(withPluginRoot(hooksFile, plugin.resolved));
   }

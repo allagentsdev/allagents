@@ -1,4 +1,4 @@
-import { countPluginComponents, type PluginComponentCounts } from '../core/plugin-counts.js';
+import { inspectPluginComponents, type PluginComponentCounts } from '../core/plugin-counts.js';
 import { resolvePluginRevision } from '../core/plugin-revision.js';
 import { getEffectivePluginSource, type PluginEntry, type WorkspaceConfig } from '../models/workspace-config.js';
 import { terminalSafe } from './terminal-output.js';
@@ -15,20 +15,24 @@ export async function inspectFilePlugin(
   config: WorkspaceConfig,
   scope: 'project' | 'user',
   workspacePath: string,
-): Promise<PluginInspection> {
+): Promise<{ info: PluginInspection; serverNames: string[] }> {
   const info: PluginInspection = {};
   try {
     const policy = typeof entry === 'string' ? undefined : entry;
     const { root, version, revision, marketplaceEntry, components } = await resolvePluginRevision(
       getEffectivePluginSource(entry), workspacePath, scope, policy,
     );
-    if (version && !policy?.skillOnly) info.version = version;
+    if (version) info.version = version;
     if (revision) info.revision = revision;
-    if (root) info.components = await countPluginComponents(root, entry, marketplaceEntry, config, components);
+    if (root && components) {
+      const { counts, serverNames } = await inspectPluginComponents(root, entry, marketplaceEntry, config, components);
+      info.components = counts;
+      return { info, serverNames };
+    }
   } catch {
     // Inspection is best effort. A partial count would be misleading.
   }
-  return info;
+  return { info, serverNames: [] };
 }
 
 export function pluginInspectionLines(info: PluginInspection): string[] {

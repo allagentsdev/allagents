@@ -10,7 +10,8 @@ import {
   getPluginDisplayName,
   parseRemotePluginSource,
 } from '../utils/plugin-path.js';
-import { collectPluginCopilotHooks } from './copilot-hooks.js';
+import { readPluginHookSource } from './copilot-hooks.js';
+import { isPluginHookSourceExcluded } from './plugin-hook-exclusions.js';
 import { getPluginName } from './plugin.js';
 import { resolvePluginComponents } from './plugin-components.js';
 import {
@@ -25,7 +26,7 @@ export type PluginComponentCounts = Partial<
 >;
 
 /** Count enabled source definitions once, independent of client copies. */
-export async function countPluginComponents(
+export async function inspectPluginComponents(
   root: string,
   plugin: PluginEntry,
   marketplaceEntry?: MarketplacePluginEntry,
@@ -34,7 +35,7 @@ export async function countPluginComponents(
     'version' | 'disabledSkills' | 'enabledSkills'
   >,
   resolved?: PluginComponents,
-): Promise<PluginComponentCounts> {
+): Promise<{ counts: PluginComponentCounts; serverNames: string[] }> {
   root = resolve(root);
   const source = getEffectivePluginSource(plugin);
   const policy = typeof plugin === 'string' ? undefined : plugin;
@@ -105,33 +106,26 @@ export async function countPluginComponents(
   }
   // A malformed overlay must not mask other valid hook declarations.
   let hooks = 0;
+  const pluginRoot = { resolved: root, components, ...(exclude && { exclude }) };
   for (const declaration of declarations) {
-    const file = await collectPluginCopilotHooks(
-      {
-        plugin: source,
-        resolved: root,
-        success: true,
-        clients: [],
-        nativeClients: [],
-        components: { ...components, hooks: [declaration] },
-        ...(exclude && { exclude }),
-      },
-      [],
-    );
+    if (isPluginHookSourceExcluded(pluginRoot, declaration)) continue;
+    const file = await readPluginHookSource(declaration, root, []);
     if (file) {
       for (const groups of Object.values(file.hooks)) hooks += groups.length;
     }
   }
   const servers = readPluginMcpConfig(root, components, exclude);
-  const mcpServers = Object.keys(servers ?? {}).filter(
+  const serverNames = Object.keys(servers ?? {});
+  const mcpServers = serverNames.filter(
     (name) => !policy?.mcpServers?.exclude.includes(name),
   ).length;
 
-  return {
+  const counts = {
     ...(skills.length && { skills: skills.length }),
     ...(agents && { agents }),
     ...(commands && { commands }),
     ...(hooks && { hooks }),
     ...(mcpServers && { mcpServers }),
   };
+  return { counts, serverNames };
 }

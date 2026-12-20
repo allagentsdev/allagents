@@ -1882,7 +1882,9 @@ export function parsePluginSpec(spec: string): {
   };
 }
 
-function pluginMarketplaceLocation({ owner, repo, marketplaceName }: NonNullable<ReturnType<typeof parsePluginSpec>>) {
+export function pluginMarketplaceLocation({
+  owner, repo, marketplaceName,
+}: { owner?: string; repo?: string; marketplaceName: string }) {
   if (owner && repo) return `${owner}/${repo}`;
   const source = parseMarketplaceSource(marketplaceName);
   return source?.type === 'github' ? source.location : undefined;

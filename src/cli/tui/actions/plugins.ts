@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { syncUserWorkspace, syncProjectWorkspace } from '../../project-sync.js';
 import { withPluginProgress } from '../../plugin-progress.js';
 import * as p from '@clack/prompts';
@@ -26,7 +27,6 @@ import {
 import {
   buildPluginSyncPlans,
   preflightNativePluginDeclaration,
-  validateAllPlugins,
   type SyncResult,
 } from '../../../core/sync.js';
 import { syncMcpOnly, syncUserMcpOnly } from '../../../core/mcp-sync.js';
@@ -36,9 +36,6 @@ import {
   addMarketplace,
   removeMarketplace,
   updateMarketplace,
-  findMarketplaceRegistration,
-  getMarketplaceAccessError,
-  parsePluginSpec,
   isPluginSpec,
   type MarketplaceEntry,
   type MarketplacePluginsResult,
@@ -49,7 +46,6 @@ import { settleNativePluginUpdate } from '../../native-plugin-update.js';
 import { UpdateContext } from '../../../core/update-context.js';
 import { terminalSafe } from '../../terminal-output.js';
 import { formatVerboseSyncLines } from '../../format-sync.js';
-import { parseMarketplaceManifest } from '../../../utils/marketplace-manifest-parser.js';
 import { getWorkspaceStatus } from '../../../core/status.js';
 import { getAllSkillsFromPlugins, getNativePluginSources, discoverSkillNames, NATIVE_SKILL_SELECTION_ERROR } from '../../../core/skills.js';
 import {
@@ -59,7 +55,6 @@ import {
 } from '../../../constants.js';
 import { getEffectivePluginSource, getPluginSource, pluginUsesNativeInstall, type ClientEntry, type PluginEntry } from '../../../models/workspace-config.js';
 import { findHostById, mcpClientIdsForScope } from '../../../models/client-mapping.js';
-import { readPluginMcpConfig } from '../../../core/vscode-mcp.js';
 import type { TuiContext } from '../context.js';
 import type { TuiCache } from '../cache.js';
 import { removeInstalledSkill } from '../../skill-removal.js';
@@ -88,7 +83,7 @@ import {
 import { createClackInstallTargetPromptPort } from '../install-target-prompts.js';
 import { formatPluginSource, getPluginDisplayName, isRemotePluginSource } from '../../../utils/plugin-path.js';
 import { inspectFilePlugin, pluginInspectionLines } from '../../plugin-inspection.js';
-import { checkDeclaredPlugin, formatPluginCheck } from '../../plugin-check.js';
+import { checkDeclaredPlugin, formatPluginCheck, pluginCheckDeps } from '../../plugin-check.js';
 import { getPluginPresentation } from '../plugin-display.js';
 
 const { select, text, confirm, multiselect, autocomplete } = p;
@@ -103,11 +98,7 @@ function createUpdateDeps(
   cache?: TuiCache,
 ) {
   return {
-    parsePluginSpec,
-    getMarketplaceRegistration: (name: string, sourceLocation?: string) =>
-      findMarketplaceRegistration(name, sourceLocation, workspacePath),
-    validateMarketplaceAccess: getMarketplaceAccessError,
-    parseMarketplaceManifest,
+    ...pluginCheckDeps(workspacePath),
     updateMarketplace: async (name: string) => {
       const result = await updateMarketplace(
         name,
@@ -669,9 +660,10 @@ function describePluginInstall(
   scope: 'project' | 'user',
 ) {
   const plan = buildPluginSyncPlans([entry], clients, scope).plans[0];
-  if (!plan) return { clients: '', methods: '', file: false, native: false };
+  if (!plan) return { clients: '', methods: '', file: false, native: false, supportsMcp: false };
   return {
     file: plan.clients.length > 0,
+    supportsMcp: plan.clients.some((client) => mcpClientIdsForScope(scope).includes(client)),
     native: pluginUsesNativeInstall(entry, clients),
     clients: [...new Set([...plan.nativeClients, ...plan.clients])]
       .map((client) => findHostById(client)?.name ?? client).join(', '),
@@ -765,39 +757,6 @@ interface PluginMcpSelection {
   names: string[];
   excluded: string[];
   retryRequired?: boolean;
-}
-
-/**
- * Resolve only this installed declaration, and only when it has file-installed
- * clients. A native install may have a .mcp.json but never has per-server
- * controls in allagents.
- */
-async function getPluginMcpSelection(
-  source: string,
-  scope: 'project' | 'user',
-  workspacePath: string,
-  configurationIndex: number,
-): Promise<PluginMcpSelection | null> {
-  const root = scope === 'user' ? getHomeDir() : workspacePath;
-  const config = scope === 'user'
-    ? await getUserWorkspaceConfig()
-    : await parseWorkspaceConfig(join(root, CONFIG_DIR, WORKSPACE_CONFIG_FILE));
-  if (!config) return null;
-  const entry = config.plugins[configurationIndex];
-  if (!entry || getPluginSource(entry) !== source) return null;
-  const plan = buildPluginSyncPlans([entry], config.clients, scope).plans[0];
-  const mcpClients = mcpClientIdsForScope(scope);
-  if (!plan?.clients.some((client) => mcpClients.includes(client))) return null;
-
-  const [validated] = await validateAllPlugins([plan], root, true);
-  if (!validated?.success) return null;
-  const servers = readPluginMcpConfig(validated.resolved, validated.components, validated.exclude);
-  const names = Object.keys(servers ?? {});
-  if (names.length === 0) return null;
-  return {
-    names,
-    excluded: typeof entry === 'string' ? [] : entry.mcpServers?.exclude ?? [],
-  };
 }
 
 async function runPluginMcpSelection(
@@ -897,27 +856,29 @@ async function runPluginDetail(
   let lastContents = '';
   p.note(terminalSafe(pluginSource), 'Source');
 
+  const workspacePath = context.workspacePath ?? process.cwd();
+  function declarationChanged() {
+    cache?.invalidate();
+    p.note('The plugin declaration changed. Select it again.', 'Plugins');
+  }
+
   while (true) {
-    const workspacePath = context.workspacePath ?? process.cwd();
     const config = await getPluginConfiguration(scope, workspacePath);
     const entry = config?.plugins[index];
-    if (!config || !entry || getPluginSource(entry) !== pluginSource) {
-      cache?.invalidate();
-      p.note('The plugin declaration changed. Select it again.', 'Plugins');
-      return;
-    }
-    const { methods: install, file, native } = describePluginInstall(entry, config.clients, scope);
+    if (!config || !entry || getPluginSource(entry) !== pluginSource) return declarationChanged();
+    const { methods: install, file, native, supportsMcp } = describePluginInstall(entry, config.clients, scope);
     const effectiveSpec = getEffectivePluginSource(entry);
     const canCheck = file && (isRemotePluginSource(effectiveSpec) || isPluginSpec(effectiveSpec));
     const currentMode = typeof entry !== 'string' && Array.isArray(entry.skills)
       ? 'allowlist' : 'blocklist';
-    if (mcpSelection === undefined) {
-      mcpSelection = await getPluginMcpSelection(pluginSource, scope, workspacePath, index);
-    }
     if (file) {
-      const facts = await inspectFilePlugin(entry, config, scope, workspacePath);
-      const lines = pluginInspectionLines(facts);
-      const contents = lines.join('\n');
+      const { info, serverNames } = await inspectFilePlugin(entry, config, scope, workspacePath);
+      if (!mcpSelection?.retryRequired) {
+        mcpSelection = supportsMcp && serverNames.length
+          ? { names: serverNames, excluded: typeof entry === 'string' ? [] : entry.mcpServers?.exclude ?? [] }
+          : null;
+      }
+      const contents = pluginInspectionLines(info).join('\n');
       if (contents && contents !== lastContents) p.note(contents, native ? 'File installation' : 'Contents');
       lastContents = contents;
     }
@@ -1024,6 +985,9 @@ async function runPluginDetail(
     }
 
     if (action === 'check') {
+      const latest = await getPluginConfiguration(scope, workspacePath);
+      if (!isDeepStrictEqual(latest?.plugins[index], entry) ||
+          !isDeepStrictEqual(latest?.clients, config.clients)) return declarationChanged();
       const updateContext = new UpdateContext();
       const spinner = p.spinner();
       spinner.start(`Checking ${name}`);

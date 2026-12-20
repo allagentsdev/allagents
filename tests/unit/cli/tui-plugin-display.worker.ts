@@ -169,3 +169,17 @@ test('cancelling a skill detail returns to the list without changing its declara
   expect(updateSelectMock.mock.calls.filter(([options]) => options.message === 'Plugins')).toHaveLength(2);
   expect(await readFile(path, 'utf8')).toBe(before);
 });
+
+test('check refuses a stale ref when the declaration changes during selection', async () => {
+  const spec = 'owner/repo';
+  await configure('project', [{ source: spec, ref: 'old' }]);
+  updateSelectMock
+    .mockImplementationOnce(async () => `project:${spec}`)
+    .mockImplementationOnce(async () => {
+      await configure('project', [{ source: spec, ref: 'new' }]);
+      return 'check';
+    });
+  updateSelectResponses.push('__back__');
+  await runPlugins(context());
+  expect(updateNoteMock.mock.calls).toContainEqual(['The plugin declaration changed. Select it again.', 'Plugins']);
+});

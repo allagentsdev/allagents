@@ -1,3 +1,4 @@
+import { gitFixtureEnv } from '../helpers/env.js';
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import {
   chmodSync,
@@ -73,7 +74,7 @@ function cliEnv(
   options: CliOptions = {},
 ): Record<string, string> {
   return {
-    ...process.env,
+    ...gitFixtureEnv(),
     ALLAGENTS_TEST_HOME: homeDir,
     HOME: homeDir,
     USERPROFILE: homeDir,
@@ -251,6 +252,7 @@ async function runBlockedInteractiveCli(
 
 function runGit(path: string, args: string[]): string {
   const result = Bun.spawnSync(['git', '-C', path, ...args], {
+    env: gitFixtureEnv(),
     stderr: 'pipe',
     stdout: 'pipe',
   });

@@ -257,6 +257,7 @@ describe('mcp public command help', () => {
       'plugin skills add',
       'plugin skills remove',
       'plugin skills search',
+      'plugin skills check',
       'plugin skills update',
     ]);
     expect(pluginLeafResult.exitCode).toBe(0);

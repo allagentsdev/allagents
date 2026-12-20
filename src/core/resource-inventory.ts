@@ -12,6 +12,7 @@ import {
   validatePluginSource,
 } from '../utils/plugin-path.js';
 import { resolveClientContext } from './client-context.js';
+import { localSkillModification } from './foreign-skill-hash.js';
 import { getProfileAdapter } from './profile/adapters/registry.js';
 import { sha256Fingerprint } from './profile/files.js';
 import { loadProfileState } from './profile/state.js';
@@ -20,7 +21,16 @@ import { getSyncStatePath } from './sync-state.js';
 export type InventoryScope = 'project' | 'user' | 'profile';
 export type ResourceKind = 'skill' | 'hook' | 'instruction';
 
-export interface InventoryResource {
+interface SkillHints {
+  source?: string;
+  commit?: string;
+  skillName?: string;
+  installMode?: 'copy';
+  via?: string;
+  locallyModified?: boolean;
+}
+
+export interface InventoryResource extends SkillHints {
   resourceKind: ResourceKind;
   trackingStatus: 'tracked' | 'untracked';
   scope: InventoryScope;
@@ -28,7 +38,6 @@ export interface InventoryResource {
   path: string;
   clients: ClientType[];
   aliases: { client: ClientType; path: string }[];
-  source?: string;
 }
 
 export interface ResourceInventoryOptions {
@@ -151,13 +160,14 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function lockSource(entry: Record<string, unknown>): string | undefined {
   if (
     entry.sourceType !== undefined &&
-    !['git', 'github', 'gitlab', 'local'].includes(String(entry.sourceType))
+    (typeof entry.sourceType !== 'string' ||
+      !['git', 'github', 'gitlab', 'local'].includes(entry.sourceType))
   )
     return;
   const source = entry.sourceUrl ?? entry.source;
   if (
     typeof source !== 'string' ||
-    /\p{Cc}/u.test(source) ||
+    /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(source) ||
     source.includes('?')
   )
     return;
@@ -178,7 +188,7 @@ function lockSource(entry: Record<string, unknown>): string | undefined {
 
 /** A foreign lock is a hint for its canonical installation only. */
 async function sourceHints(scope: InventoryScope, root: string) {
-  const hints = new Map<string, string>();
+  const hints = new Map<string, () => Promise<SkillHints>>();
   if (scope === 'profile') return hints;
   const path =
     scope === 'project'
@@ -194,8 +204,14 @@ async function sourceHints(scope: InventoryScope, root: string) {
     if (!raw) return hints;
     const lock: unknown = JSON.parse(raw);
     if (!isObject(lock) || !isObject(lock.skills)) return hints;
+    const canonicalRoot = join(root, '.agents/skills');
+    const projectV2 = scope === 'project' && lock.version === 2;
+    const global =
+      scope === 'user' && (lock.version === 2 || lock.version === 3);
     for (const [name, entry] of Object.entries(lock.skills)) {
       if (
+        !name ||
+        /[\\/\p{Cc}]/u.test(name) ||
         basename(name) !== name ||
         name === '.' ||
         name === '..' ||
@@ -203,7 +219,42 @@ async function sourceHints(scope: InventoryScope, root: string) {
       )
         continue;
       const source = lockSource(entry);
-      if (source) hints.set(join(root, '.agents/skills', name), source);
+      if (!source) continue;
+      const metadata: SkillHints = { source };
+      if (projectV2 || global) {
+        if (
+          typeof entry.commit === 'string' &&
+          /^[a-f0-9]{40}$/i.test(entry.commit)
+        )
+          metadata.commit = entry.commit;
+        if (
+          typeof entry.skillName === 'string' &&
+          /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._-]*$/u.test(entry.skillName)
+        )
+          metadata.skillName = entry.skillName;
+        if (entry.installMode === 'copy') metadata.installMode = 'copy';
+        if (
+          projectV2 &&
+          typeof entry.via === 'string' &&
+          /^(?:\.|(?:@[\w.-]+\/)?[\w-][\w.-]*)$/.test(entry.via)
+        )
+          metadata.via = entry.via;
+      }
+      // Match the real path used to group aliases, including linked skill roots.
+      const canonical = await realpath(join(canonicalRoot, name)).catch(() => undefined);
+      if (!canonical) continue;
+      hints.set(canonical, async () => {
+        if (projectV2) {
+          const modified = await localSkillModification(
+            canonical,
+            entry.computedHash,
+            entry.computedHashScope,
+          );
+          if (modified !== undefined)
+            return { ...metadata, locallyModified: modified };
+        }
+        return metadata;
+      });
     }
   } catch {
     // Missing or malformed third-party metadata cannot establish ownership.
@@ -383,7 +434,7 @@ export async function listResources(
     options.resourceKind === undefined || options.resourceKind === kind;
   const hints = include('skill')
     ? await sourceHints(options.scope, resolve(options.root))
-    : new Map<string, string>();
+    : undefined;
   const result = new Map<string, InventoryResource>();
   const discoveredSkills = new Map<string, Found[]>();
   const canonicalPaths = new Map<string, string>();
@@ -418,10 +469,6 @@ export async function listResources(
           (resourceKind === 'skill' &&
             (paths.has(join(path, 'SKILL.md')) ||
               paths.has(join(canonical, 'SKILL.md')))));
-      const source =
-        resourceKind === 'skill'
-          ? (hints.get(canonical) ?? hints.get(path))
-          : undefined;
       const existing = result.get(id);
       if (existing) {
         if (
@@ -433,8 +480,9 @@ export async function listResources(
         }
         if (!existing.clients.includes(client)) existing.clients.push(client);
         if (tracked) existing.trackingStatus = 'tracked';
-        if (source) existing.source = source;
       } else {
+        const hintsForSkill =
+          resourceKind === 'skill' ? hints?.get(canonical) : undefined;
         result.set(id, {
           resourceKind,
           scope: options.scope,
@@ -443,7 +491,7 @@ export async function listResources(
           aliases: [{ client, path }],
           clients: [client],
           trackingStatus: tracked ? 'tracked' : 'untracked',
-          ...(source && { source }),
+          ...(await hintsForSkill?.()),
         });
       }
     }

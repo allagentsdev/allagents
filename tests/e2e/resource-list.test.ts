@@ -37,3 +37,42 @@ test('resource list sees project resources before initialization and preserves s
     await rm(root, { recursive: true, force: true });
   }
 }, 30_000);
+
+test('user inventory shows global provenance without treating a tree ID as local evidence', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'allagents-global-lock-'));
+  try {
+    const skill = join(home, '.agents/skills/notes');
+    const state = join(home, 'state');
+    await mkdir(skill, { recursive: true });
+    await mkdir(join(state, 'skills'), { recursive: true });
+    await writeFile(join(skill, 'SKILL.md'), 'notes');
+    const commit = 'b'.repeat(40);
+    const entry = {
+      source: 'owner/repo', sourceUrl: 'https://github.com/owner/repo.git', sourceType: 'github',
+      skillName: 'original', installMode: 'copy', commit, skillFolderHash: 'c'.repeat(40),
+      computedHash: 'd'.repeat(64), via: 'unexpected',
+    };
+    await writeFile(join(state, 'skills/.skill-lock.json'), JSON.stringify({ version: 3, skills: { notes: entry } }));
+    const cli = join(import.meta.dir, '../../src/cli/index.ts');
+    const run = (...args: string[]) => {
+      const result = Bun.spawnSync(['bun', cli, ...args, 'resource', 'list', '--scope', 'user'], {
+        cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home, ALLAGENTS_TEST_HOME: home, XDG_STATE_HOME: state },
+        stdout: 'pipe', stderr: 'pipe',
+      });
+      expect(result.exitCode).toBe(0);
+      return result.stdout.toString();
+    };
+    const rows = JSON.parse(run('--json')).data.resources;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ source: entry.sourceUrl, skillName: 'original', installMode: 'copy', commit, trackingStatus: 'untracked' });
+    expect(rows[0]).not.toHaveProperty('locallyModified');
+    expect(rows[0]).not.toHaveProperty('via');
+    const output = run();
+    expect(output).toContain(`commit=${commit}`);
+    expect(output).toContain('skillName=original');
+    expect(output).toContain('installMode=copy');
+    expect(output).not.toContain('locallyModified');
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+}, 30_000);

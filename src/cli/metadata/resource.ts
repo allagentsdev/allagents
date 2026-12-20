@@ -10,7 +10,7 @@ export const resourceListMeta: AgentCommandMeta = {
     'allagents --json resource list --profile engineer',
   ],
   expectedOutput:
-    'Resource kind, name, path, clients, scope, and tracking status',
+    'Resource kind, name, path, clients, scope, tracking status, and available skill lock hints',
   skipUpdateCheck: true,
   options: [
     {
@@ -35,5 +35,10 @@ export const resourceListMeta: AgentCommandMeta = {
     'clients',
     'trackingStatus',
     'source',
+    'commit',
+    'skillName',
+    'installMode',
+    'via',
+    'locallyModified',
   ],
 };

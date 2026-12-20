@@ -4,7 +4,10 @@ import {
   getProfileRoot,
   resolveProfileRuntimeOptions,
 } from '../../core/profile/plan.js';
-import { listResources, type ResourceInventoryOptions } from '../../core/resource-inventory.js';
+import {
+  listResources,
+  type ResourceInventoryOptions,
+} from '../../core/resource-inventory.js';
 import { ProfileNameSchema } from '../../models/workspace-config.js';
 import { buildDescription, conciseSubcommands } from '../help.js';
 import { isJsonMode, jsonOutput } from '../json-output.js';
@@ -64,9 +67,18 @@ const listCmd = command({
       }
       if (!resources.length) console.log('No resources found.');
       for (const item of resources) {
+        const hints = [
+          item.source && `source=${item.source}`,
+          item.commit && `commit=${item.commit}`,
+          item.skillName && `skillName=${item.skillName}`,
+          item.installMode && `installMode=${item.installMode}`,
+          item.via && `via=${item.via}`,
+          item.locallyModified !== undefined &&
+            `locallyModified=${item.locallyModified}`,
+        ].filter(Boolean);
         console.log(
           terminalSafe(
-            `${item.name}  ${item.resourceKind}  ${item.trackingStatus}  ${item.scope}  ${item.clients.join(', ')}  ${item.path}`,
+            `${item.name}  ${item.resourceKind}  ${item.trackingStatus}  ${item.scope}  ${item.clients.join(', ')}  ${item.path}${hints.length ? `  ${hints.join('  ')}` : ''}`,
           ),
         );
       }

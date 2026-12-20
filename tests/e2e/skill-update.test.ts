@@ -722,6 +722,57 @@ describe('skill update CLI e2e', () => {
     );
   });
 
+  test('checks changed trees and new paths without applying, then updates only the changed count', async () => {
+    const fixture = await createFixture();
+    fixtures.push(fixture);
+    const upstream = simpleGit(fixture.upstream);
+    await upstream.reset(['--hard', fixture.initialSha]);
+    await writeFile(join(fixture.upstream, 'skills/keep/tool.sh'), 'echo changed');
+    await writeSkill(fixture.upstream, 'fresh', '# new');
+    await upstream.add('.');
+    await upstream.commit('change supporting file and add a skill');
+    await upstream.push(['--force', 'origin', 'main']);
+    const sha = (await upstream.revparse(['HEAD'])).trim();
+    const config = join(fixture.workspace, '.allagents/workspace.yaml');
+    const before = await readFile(config, 'utf8');
+    const check = runCli(fixture, ['--json', 'skill', 'check', 'keep', '--scope', 'project']);
+    expect(check.exitCode).toBe(0);
+    expect(JSON.parse(check.stdout).data.results).toMatchObject([{
+      changed: [{ name: 'keep' }],
+      unchanged: [{ name: 'gone' }],
+      available: [{ name: 'fresh' }],
+      deleted: [],
+      revisions: [{ compareUrl: `https://github.com/uat/skill-update-e2e/compare/${fixture.initialSha}..${sha}` }],
+    }]);
+    expect(await cacheSha(fixture)).toBe(fixture.initialSha);
+    expect(await readFile(config, 'utf8')).toBe(before);
+    expect(existsSync(join(fixture.workspace, '.allagents/sync-state.json'))).toBe(false);
+    expect(existsSync(join(fixture.workspace, '.claude'))).toBe(false);
+    const update = runCli(fixture, ['--json', 'skill', 'update', '--yes']);
+    expect(update.exitCode).toBe(0);
+    expect(JSON.parse(update.stdout).data.summary).toMatchObject({ updated: 1, unchanged: 1 });
+    expect(await cacheSha(fixture)).toBe(sha);
+    expect(existsSync(join(fixture.workspace, '.claude/skills/fresh'))).toBe(false);
+    expect(await readFile(config, 'utf8')).toBe(before);
+  }, 15000);
+
+  test('check reports deleted skills and omits existing disabled and explicitly excluded paths', async () => {
+    const fixture = await createFixture();
+    fixtures.push(fixture);
+    await writeProjectConfig(fixture, [{ source: 'uat/skill-update-e2e', skills: { exclude: ['keep', 'hidden'] } }]);
+    await writeSkill(fixture.upstream, 'hidden', '# excluded');
+    const upstream = simpleGit(fixture.upstream);
+    await upstream.add('.');
+    await upstream.commit('excluded addition');
+    await upstream.push('origin', 'main');
+    const result = runCli(fixture, ['skills', 'check']);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('Deleted upstream  gone');
+    expect(result.stdout).not.toContain('keep');
+    expect(result.stdout).not.toContain('hidden');
+    expect(await cacheSha(fixture)).toBe(fixture.initialSha);
+  }, 15000);
+
   test(
     'bypasses temp inspection and mutation for an equal healthy shared source',
     async () => {
@@ -765,7 +816,7 @@ describe('skill update CLI e2e', () => {
       expect(payload.data.results).toHaveLength(1);
       expect(payload.data.results[0]).toMatchObject({
         status: 'updated',
-        skillCounts: { updated: 4, removed: 0, retained: 0 },
+        skillCounts: { updated: 0, unchanged: 4, removed: 0, retained: 0 },
       });
       expect(payload.data.syncedScopes).toEqual(['project', 'user']);
       expect(await countGitCommands(tracePath, 'ls-remote')).toBe(1);
@@ -817,7 +868,7 @@ describe('skill update CLI e2e', () => {
       expect(payload.data.results).toHaveLength(1);
       expect(payload.data.results[0]).toMatchObject({
         status: 'updated',
-        skillCounts: { updated: 2, removed: 0, retained: 0 },
+        skillCounts: { updated: 0, unchanged: 2, removed: 0, retained: 0 },
       });
       expect(await countGitCommands(tracePath, 'ls-remote')).toBe(1);
       expect(await countGitCommands(tracePath, 'clone')).toBe(1);
@@ -1287,6 +1338,20 @@ describe('skill update CLI e2e', () => {
     );
     expectPluginSkills(config, 0, ['keep']);
   });
+
+  test('check returns failed and healthy results in one filtered JSON document', async () => {
+    const fixture = await createFixture();
+    fixtures.push(fixture);
+    await addUnreachableSiblingSource(fixture);
+    const check = runCli(fixture, ['--json=source,status,changed', 'skill', 'check']);
+    expect(check.exitCode).toBe(1);
+    expect(check.stderr).toBe('');
+    const payload = JSON.parse(check.stdout);
+    expect(payload.success).toBe(false);
+    expect(payload.data.results.map((item: {status: string}) => item.status).sort()).toEqual(['failed', 'resolved']);
+    expect(Object.keys(payload.data.results[0]).sort()).toEqual(['changed', 'source', 'status']);
+    expect(await cacheSha(fixture)).toBe(fixture.initialSha);
+  }, 15000);
 
   test('one unreachable source fails without blocking an independent healthy update', async () => {
     const fixture = await createFixture();

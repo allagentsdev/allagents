@@ -328,6 +328,7 @@ describe('skill update command adapters', () => {
     ]);
     expect(skillUpdateSummary(result)).toEqual({
       updated: 5,
+      unchanged: 0,
       removed: 2,
       retained: 0,
       skipped: 0,
@@ -532,7 +533,7 @@ describe('skill update command adapters', () => {
         id: marketplace, nodes: inventory.installations[0]!.nodes, installations: inventory.installations,
       });
       expect(result.outcome).toBe('resolved');
-      expect(result.installations).toEqual([{ installationId: 'project:0', outcome: 'resolved', skills: [{ name: 'actual', subpath: 'actual' }] }]);
+      expect(result.installations).toEqual([{ installationId: 'project:0', outcome: 'resolved', skills: [{ name: 'actual', subpath: 'actual', unchanged: true }] }]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

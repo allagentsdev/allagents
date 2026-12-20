@@ -3,6 +3,7 @@ const SKILL_SUBCOMMANDS = new Set([
   'remove',
   'add',
   'search',
+  'check',
   'update',
 ]);
 

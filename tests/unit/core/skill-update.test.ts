@@ -653,7 +653,7 @@ describe('executeSkillUpdatePlan', () => {
     expect(syncScope).toHaveBeenCalledWith('project', { offline: true });
     expect(result.units[0]).toMatchObject({
       status: 'updated',
-      skillCounts: { updated: 1, removed: 0, retained: 0 },
+      skillCounts: { updated: 0, unchanged: 1, removed: 0, retained: 0 },
     });
     expect(result.syncedScopes).toEqual(['project']);
   });

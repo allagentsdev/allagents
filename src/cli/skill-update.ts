@@ -290,7 +290,7 @@ function enabledSkills(
     topEnabled !== undefined &&
     [...topEnabled].some((value) => value.startsWith(`${pluginName}:`));
 
-  return entries.map(({ name, subpath }) => {
+  return entries.map(({ name, subpath, skillPath }) => {
     let enabled = true;
     let selector: string | undefined;
     if (Array.isArray(pluginSkills)) {
@@ -315,6 +315,7 @@ function enabledSkills(
     return {
       name,
       subpath,
+      skillPath,
       enabled,
       ...(selector && { selector }),
     };
@@ -652,6 +653,15 @@ export async function buildSkillUpdateInventory(
           skippedLocalSources.push(`${scope}:${rawSource}`);
         }
       } else if (installation) {
+        const selectors = pluginSkillsConfig(plugin);
+        if (selectors && !Array.isArray(selectors)) {
+          installation.excludedSkills = selectors.exclude;
+        } else if (!selectors && (config.version ?? 1) < 2) {
+          const prefix = `${installation.pluginName}:`;
+          installation.excludedSkills = config.disabledSkills
+            ?.filter((key) => key.startsWith(prefix))
+            .map((key) => key.slice(prefix.length)) ?? [];
+        }
         (selected.has(scope) ? installations : deferred).push(installation);
       }
     }
@@ -694,6 +704,19 @@ export async function buildSkillUpdateInventory(
     failures,
     directRemoteConsumers,
   };
+}
+
+/** Compare committed directories, including supporting files, without fetching history. */
+async function skillTrees(checkout: string, paths: string[], revision = 'HEAD'): Promise<string[]> {
+  const trees: string[] = [];
+  for (let start = 0; start < paths.length; start += 64) {
+    const specs = paths.slice(start, start + 64).map(
+      (path) => `${revision}:${posixPath(relative(checkout, path))}`,
+    );
+    const output = await runSkillUpdateGit(['rev-parse', ...specs], checkout);
+    trees.push(...output.split('\n'));
+  }
+  return trees;
 }
 
 async function inspectInstallation(
@@ -787,10 +810,26 @@ async function inspectInstallation(
       error: warnings.join('; '),
     };
   }
+  const node = installation.nodes.find((item) => item.id === installation.rootNodeId);
+  const checkout = checkoutPaths.get(installation.rootNodeId);
+  if (!node || !checkout) throw new Error('Missing skill checkout');
+  const byPath = new Map(discovered.map((skill) => [skill.subpath, skill.skillPath]));
+  const pairs = installation.skills.flatMap((skill) => {
+    const next = byPath.get(skill.subpath);
+    return skill.enabled && skill.skillPath && next
+      ? [{ subpath: skill.subpath, before: skill.skillPath, after: next }]
+      : [];
+  });
+  const [before, after] = await Promise.all([
+    skillTrees(node.cachePath, pairs.map((pair) => pair.before), node.currentSha),
+    skillTrees(checkout, pairs.map((pair) => pair.after)),
+  ]);
+  const unchanged = new Set(pairs.filter((_, index) => before[index] === after[index])
+    .map((pair) => pair.subpath));
   return {
     installationId: installation.id,
     outcome: 'resolved',
-    skills: discovered.map(({ name, subpath }) => ({ name, subpath })),
+    skills: discovered.map(({ name, subpath }) => ({ name, subpath, unchanged: unchanged.has(subpath) })),
   };
 }
 
@@ -1161,6 +1200,7 @@ export function unitSourceDisplayName(unit: SkillUpdateUnitInput): string {
 }
 
 export interface SkillUpdateSummary {
+  unchanged: number;
   updated: number;
   removed: number;
   retained: number;
@@ -1173,6 +1213,7 @@ export function skillUpdateSummary(
   result: SkillUpdateExecutionResult,
 ): SkillUpdateSummary {
   const summary: SkillUpdateSummary = {
+    unchanged: 0,
     updated: 0,
     removed: 0,
     retained: 0,
@@ -1181,6 +1222,7 @@ export function skillUpdateSummary(
     cancelled: 0,
   };
   for (const unit of result.units) {
+    summary.unchanged += unit.skillCounts.unchanged ?? 0;
     summary.updated += unit.skillCounts.updated;
     summary.removed += unit.skillCounts.removed;
     summary.retained += unit.skillCounts.retained;

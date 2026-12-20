@@ -43,7 +43,13 @@ export const skillsRemoveMeta: AgentCommandMeta = {
     },
   ],
   options: [
-    { flag: '--yes', short: '-y', type: 'boolean', description: 'Approve legacy VS Code repository write-back without prompting' },
+    {
+      flag: '--yes',
+      short: '-y',
+      type: 'boolean',
+      description:
+        'Approve legacy VS Code repository write-back without prompting',
+    },
     {
       flag: '--scope',
       short: '-s',
@@ -64,6 +70,13 @@ export const skillsRemoveMeta: AgentCommandMeta = {
   },
 };
 
+const skillIdentity = {
+  name: 'string',
+  scope: 'string',
+  subpath: 'string',
+  source: 'string',
+};
+
 export const skillsUpdateMeta: AgentCommandMeta = {
   command: 'skill update',
   description:
@@ -79,7 +92,7 @@ export const skillsUpdateMeta: AgentCommandMeta = {
     'allagents --json skill update --scope project',
   ],
   expectedOutput:
-    'On a TTY, prints one persistent Updating line per source and its result as it settles without exposing internal phases; JSON and redirected output remain one-shot and batched. Reports updated, removed, retained, skipped, failed, or cancelled refresh units.',
+    'Reports changed and unchanged skills and newly available upstream skills; JSON and redirected output remain one-shot and batched. Reports updated, removed, retained, skipped, failed, or cancelled refresh units.',
   positionals: [
     {
       name: 'skills',
@@ -111,6 +124,13 @@ export const skillsUpdateMeta: AgentCommandMeta = {
         id: 'string',
         source: 'string',
         status: 'string',
+        skillCounts: {
+          updated: 'number',
+          unchanged: 'number?',
+          removed: 'number',
+          retained: 'number',
+        },
+        available: [skillIdentity],
         error: 'string?',
       },
     ],
@@ -118,6 +138,7 @@ export const skillsUpdateMeta: AgentCommandMeta = {
     skippedLocalSources: ['string'],
     summary: {
       updated: 'number',
+      unchanged: 'number',
       removed: 'number',
       retained: 'number',
       skipped: 'number',
@@ -129,8 +150,69 @@ export const skillsUpdateMeta: AgentCommandMeta = {
     'id',
     'source',
     'status',
+    'available',
+    'skillCounts',
     'error',
   ] as const,
+};
+
+export const skillsCheckMeta: AgentCommandMeta = {
+  command: 'skill check',
+  description:
+    'Check installed skills for upstream changes without applying them',
+  whenToUse:
+    'Review updates, deletions and newly available skills before running skill update',
+  examples: [
+    'allagents skill check',
+    'allagents skill check review --scope user',
+    'allagents --json skill check --scope all',
+  ],
+  expectedOutput:
+    'Lists changed, unchanged, deleted and new skills by source with GitHub comparison links when available.',
+  positionals: [
+    {
+      name: 'skills',
+      type: 'string',
+      required: false,
+      description: 'Installed skill names or qualified subpaths to check',
+    },
+  ],
+  options: [
+    {
+      flag: '--scope',
+      short: '-s',
+      type: 'string',
+      description: 'Scope: project, user, or all',
+    },
+  ],
+  jsonFields: [
+    'source',
+    'status',
+    'blockedByOutOfScope',
+    'revisions',
+    'changed',
+    'unchanged',
+    'deleted',
+    'available',
+    'error',
+  ],
+  outputSchema: {
+    scopes: ['string'],
+    results: [
+      {
+        source: 'string',
+        status: 'string',
+        blockedByOutOfScope: 'boolean',
+        error: 'string?',
+        revisions: [{ from: 'string', to: 'string', compareUrl: 'string?' }],
+        changed: [skillIdentity],
+        unchanged: [skillIdentity],
+        deleted: [skillIdentity],
+        available: [skillIdentity],
+      },
+    ],
+    skippedLocalSources: ['string'],
+  },
 };
 
 export const skillsSearchMeta: AgentCommandMeta = {
@@ -242,7 +324,8 @@ export const skillsAddMeta: AgentCommandMeta = {
       flag: '--yes',
       short: '-y',
       type: 'boolean',
-      description: 'Run without prompts using configured or default scope and clients',
+      description:
+        'Run without prompts using configured or default scope and clients',
     },
     {
       flag: '--plugin',

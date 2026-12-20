@@ -1,0 +1,35 @@
+│  Revision: 99c3b265                                   │
+│  Includes: 1 skill, 1 agent, 1 command, 1 MCP server  │
+│                                                       │
+├───────────────────────────────────────────────────────╯
+│
+◇  Plugin: toolkit [project] · file claude, file codex
+│  Check for updates
+│
+◒  Checking toolkit...
+◇  Check complete
+│
+◇  toolkit ──────────────╮
+│                        │
+│  Up to date  99c3b265  │
+│                        │
+├────────────────────────╯
+│
+◇  Plugin: toolkit [project] · file claude, file codex
+│  Back
+│
+◇  Plugins
+│  Back
+│
+●  Workspace: 1 project, 0 user, 0 marketplaces
+│
+◆  What would you like to do?
+│  ● Workspace
+│  ○ Plugins
+│  ○ Skills
+│  ○ Clients
+│  ○ MCP Servers
+│  ○ Marketplaces
+│  ○ Exit
+│  ↑/↓ to navigate • Enter: confirm
+└

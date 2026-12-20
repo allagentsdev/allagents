@@ -1,0 +1,35 @@
+│  Update available  7822f111 → 99c3b265                                                                                         │
+│    https://github.com/demo/toolkit/compare/7822f111fc342375c9c267439f4e8939dba048f4..99c3b2655bc4dbc6870a7afd93dbf22616c5a0cb  │
+│                                                                                                                                │
+├────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Plugin: toolkit [project] · file claude, file codex
+│  Update
+│
+◒  Updating plugin...
+◇  Updated
+│
+◇  Update ───────────────────╮
+│                            │
+│  ✓ demo/toolkit (updated)  │
+│                            │
+├────────────────────────────╯
+│
+◇  Contents ────────────────────────────────────────────╮
+│                                                       │
+│  Version: 1.3.0                                       │
+│  Revision: 99c3b265                                   │
+│  Includes: 1 skill, 1 agent, 1 command, 1 MCP server  │
+│                                                       │
+├───────────────────────────────────────────────────────╯
+│
+◆  Plugin: toolkit [project] · file claude, file codex
+│  ● Browse skills
+│  ○ MCP servers
+│  ○ Auto-enable new skills: OFF
+│  ○ Check for updates
+│  ○ Update
+│  ○ Remove
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

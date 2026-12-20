@@ -1,0 +1,29 @@
+◇  Plugin: toolkit [project] · file claude, file codex
+│  Check for updates
+│
+◒  Checking toolkit...
+◇  Check failed
+│
+◇  toolkit ───────────────────────────────────────────────╮
+│                                                         │
+│  Check failed  Remote revision unavailable (ambiguous)  │
+│                                                         │
+├─────────────────────────────────────────────────────────╯
+│
+◇  Plugin: toolkit [project] · file claude, file codex
+│  Check for updates
+│
+◒  Checking toolkit...
+◇  Check complete
+│
+◇  toolkit ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                │
+│  Update available  7822f111 → 99c3b265                                                                                         │
+│    https://github.com/demo/toolkit/compare/7822f111fc342375c9c267439f4e8939dba048f4..99c3b2655bc4dbc6870a7afd93dbf22616c5a0cb  │
+│                                                                                                                                │
+├────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Plugin: toolkit [project] · file claude, file codex
+│  Update
+│
+◒  Updating plugin...

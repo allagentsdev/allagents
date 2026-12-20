@@ -1,0 +1,35 @@
+│                │
+│  demo/toolkit  │
+│                │
+├────────────────╯
+│
+◇  Contents ────────────────────────────────────────────╮
+│                                                       │
+│  Version: 1.2.0                                       │
+│  Revision: 7822f111                                   │
+│  Includes: 1 skill, 1 agent, 1 command, 1 MCP server  │
+│                                                       │
+├───────────────────────────────────────────────────────╯
+│
+◇  Plugin: toolkit [project] · file claude, file codex
+│  Check for updates
+│
+◒  Checking toolkit...
+◇  Check failed
+│
+◇  toolkit ───────────────────────────────────────────────╮
+│                                                         │
+│  Check failed  Remote revision unavailable (ambiguous)  │
+│                                                         │
+├─────────────────────────────────────────────────────────╯
+│
+◆  Plugin: toolkit [project] · file claude, file codex
+│  ● Browse skills
+│  ○ MCP servers
+│  ○ Auto-enable new skills: OFF
+│  ○ Check for updates
+│  ○ Update
+│  ○ Remove
+│  ○ Back
+│  ↑/↓ to navigate • Enter: confirm
+└

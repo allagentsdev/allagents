@@ -1,0 +1,14 @@
+$ allagents plugin list
+Plugins:
+
+  ❯ toolkit
+    Type: plugin
+    Scope: project
+    Source: demo/toolkit
+    Clients: claude, codex
+    Version: 1.2.0
+    Revision: 7822f111
+    Includes: 1 skill, 1 agent, 1 command, 1 MCP server
+
+Total: 1 plugin
+$

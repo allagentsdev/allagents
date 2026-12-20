@@ -21,6 +21,7 @@ export interface CheckoutNode {
   role: CheckoutNodeRole;
   /** Revision present before update, used for transaction rollback. */
   currentSha: string;
+  locked?: true;
 }
 
 export interface InstalledSkill {
@@ -154,6 +155,7 @@ export interface BuildSkillUpdatePreflightDeps {
 }
 
 export interface CreateRemoteSkillUpdateInstallationInput {
+  lockedCachePath?: string;
   scope: SkillUpdateScope;
   configIndex: number;
   plugin: PluginEntry;
@@ -273,8 +275,9 @@ export function createRemoteSkillUpdateInstallation(
   const parsed = parseRemotePluginSource(effectiveSource);
   if (!parsed) return null;
 
-  const cachePath = parsed.cachePath;
+  const cachePath = input.lockedCachePath ?? parsed.cachePath;
   const node: CheckoutNode = {
+    ...(input.lockedCachePath && { locked: true }),
     id: cachePath,
     cachePath,
     remoteUrl: parsed.url,
@@ -702,6 +705,12 @@ export async function executeSkillUpdatePlan(
   for (const unit of plan.units) {
     if (unit.outcome === 'failed') {
       record(execution(unit, 'failed', unit.error));
+      continue;
+    }
+    if (unit.nodes.some((node) => node.locked)) {
+      record(execution(unit, 'failed',
+        'This project uses locked Git plugins. Run allagents update --write-lockfile to refresh them or allagents update --scope project to resume floating updates.',
+      ));
       continue;
     }
     if (unit.outcome === 'local') {

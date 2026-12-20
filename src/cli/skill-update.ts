@@ -42,6 +42,8 @@ import {
   matchesSkillUpdateFilter,
   resolveCheckoutSubpath,
 } from '../core/skill-update.js';
+import { loadSyncState } from '../core/sync-state.js';
+import { lockedCheckoutPath } from '../core/workspace-lock.js';
 import { UpdateContext } from '../core/update-context.js';
 import {
   type DiscoveredSkillEntry,
@@ -394,12 +396,15 @@ async function inventoryDirect(
   configIndex: number,
   plugin: PluginEntry,
   config: SkillUpdateWorkspaceConfig,
+  lockedCommit?: string,
 ): Promise<SkillUpdateInstallation | null> {
   const effectiveSource = getEffectivePluginSource(plugin);
   const parsed = parseRemotePluginSource(effectiveSource);
   if (!parsed) return null;
-  const cachePath = parsed.cachePath;
-  const root = resolveRemotePluginPath(parsed);
+  const cachePath = lockedCommit
+    ? lockedCheckoutPath(parsed, lockedCommit)
+    : parsed.cachePath;
+  const root = resolveRemotePluginPath(parsed, cachePath);
   if (!existsSync(root)) {
     throw new Error(
       `Cached plugin root not found for ${effectiveSource}: ${root}`,
@@ -421,6 +426,7 @@ async function inventoryDirect(
     configIndex,
     plugin,
     pluginName,
+    ...(lockedCommit && { lockedCachePath: cachePath }),
     currentSha: await revision(cachePath),
     skills,
     standaloneSkillSource: isStandaloneSkillRoot(root, discovered),
@@ -593,6 +599,7 @@ export async function buildSkillUpdateInventory(
       continue;
     }
     if (!config) continue;
+    const sources = scope === 'project' ? (await loadSyncState(workspacePath))?.sources : undefined;
     for (const [configIndex, plugin] of config.plugins.entries()) {
       if (buildPluginSyncPlans([plugin], config.clients, scope).plans[0]?.clients.length === 0) continue;
       const rawSource = getPluginSource(plugin);
@@ -612,11 +619,13 @@ export async function buildSkillUpdateInventory(
         // Recognize direct remotes before marketplace syntax because SSH usernames
         // and inline Git refs can contain `@`.
         if (isRemotePluginSource(effectiveSource)) {
+          const installed = sources?.[effectiveSource];
           installation = await inventoryDirect(
             scope,
             configIndex,
             plugin,
             config,
+            installed?.locked ? installed.resolvedSha : undefined,
           );
         } else if (parsePluginSpec(rawSource)) {
           installation = await inventoryMarketplace(

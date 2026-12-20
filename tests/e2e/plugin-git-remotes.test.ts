@@ -345,6 +345,10 @@ plugins:
     expect(readFileSync(artifact('codex'), 'utf8')).toBe(content('one'));
     expect(existsSync(join(project, '.codex/skills/unselected/SKILL.md'))).toBe(true);
     expect(readFileSync(lockPath(), 'utf8')).toBe(original);
+    const skillUpdate = run(['skill', 'update', '--scope', 'project', '--yes']);
+    expect(skillUpdate.exit).toBe(1);
+    expect(skillUpdate.stdout).toContain('update --write-lockfile');
+    expect(readFileSync(artifact('codex'), 'utf8')).toBe(content('one'));
     expect(run(['update', '--frozen-lockfile', '--offline']).exit).toBe(0);
     expect(run(['update', '--scope', 'project']).exit).toBe(0);
     expect(readFileSync(artifact('codex'), 'utf8')).toBe(content('two'));

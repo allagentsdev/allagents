@@ -3130,7 +3130,9 @@ async function buildSourcesProvenance(
     const rawBase = parsed.type === 'git' ? parsed.provenanceKey : stripGitRef(`${parsed.owner}/${parsed.repo}`);
     const requestedRef = refByRawSource.get(rawBase) ?? parsed.branch;
 
-    sources[rawBase] = {
+    // A checkout installed from a lock can differ for each ref of one repo.
+    sources[locked ? spec : rawBase] = {
+      ...(locked && { locked: true as const }),
       pluginSpec: rawBase,
       resolvedRef: fetchResult.resolvedRef ?? parsed.branch ?? 'HEAD',
       resolvedSha: fetchResult.resolvedSha,

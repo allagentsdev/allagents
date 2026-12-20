@@ -52,6 +52,15 @@ async function readPins(path: string, sources: string[]) {
   return pins;
 }
 
+function checkoutRoot(remote: RemotePluginSource) {
+  const key = createHash('sha256').update(remote.url).digest('hex');
+  return join(getHomeDir(), '.allagents', 'locked-plugins', key);
+}
+
+export function lockedCheckoutPath(remote: RemotePluginSource, commit: string) {
+  return join(checkoutRoot(remote), sha.parse(commit), basename(remote.cachePath));
+}
+
 // Portable MCP launchers can reference the checkout after update exits. Keep
 // immutable revisions apart from the mutable branch cache and never reset it.
 async function checkout(
@@ -59,10 +68,8 @@ async function checkout(
   pin: string | undefined,
   offline: boolean,
 ): Promise<FetchResult> {
-  const key = createHash('sha256').update(remote.url).digest('hex');
-  const root = join(getHomeDir(), '.allagents', 'locked-plugins', key);
-  const destination = (commit: string) =>
-    join(root, commit, basename(remote.cachePath));
+  const destination = (commit: string) => lockedCheckoutPath(remote, commit);
+  const root = checkoutRoot(remote);
   const ref = remote.branch ?? 'HEAD';
   let commit = pin;
   if (!commit || !existsSync(destination(commit))) {

@@ -18,6 +18,7 @@ export const SyncStateSourceSchema = z.object({
   pluginSpec: z.string(),
   resolvedRef: z.string(),
   resolvedSha: z.string(),
+  locked: z.literal(true).optional(),
   requestedRef: z.string().optional(),
 });
 

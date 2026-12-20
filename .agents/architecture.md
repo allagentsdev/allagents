@@ -209,3 +209,6 @@ for workspace.lock. Sync-state provenance keys can collapse distinct GitHub
 refs. Never reconstruct pins from sync state or another installer's lock.
 Use the same prepared checkout for validation, copying and provenance. Keep
 commit checkouts alive for portable launchers and isolated from floating caches.
+For locked installs, key sync provenance by effective source. Use its recorded
+revision to locate installed content for inspection only. Keep skill updates
+from advancing locked checkouts. Explicit workspace updates own lock refresh.

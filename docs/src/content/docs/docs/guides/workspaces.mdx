@@ -306,6 +306,10 @@ access or deliberately refresh the lock. With `--offline`, frozen updates
 require a clean local locked checkout. Refresh requires network access.
 A dry run may populate the Git cache but leaves the project and lock unchanged.
 
+After a locked install, use `update --write-lockfile` to advance the project.
+`skill update` refuses to change locked checkouts. Run `update --scope project`
+to return to floating revisions without rewriting the lock.
+
 Both flags imply `--scope project` and exclude user and profile updates.
 Use them only with direct GitHub or Git sources installed in file mode.
 Projects with local, marketplace, package, or native plugins cannot use these

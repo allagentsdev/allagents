@@ -1,0 +1,2 @@
+$ allagents skill check
+Checking skills from source: uat/demo

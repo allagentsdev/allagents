@@ -1,0 +1,18 @@
+$ allagents skill check
+Checking skills from source: uat/demo
+uat/demo
+  a15f6bb8 → 284b6a65  https://github.com/uat/demo/compare/a15f6bb864ef43a7b3a1f949998a855e84fae90c..284b6a654a006b64c58c55
+c00f26293f7fec2178
+  Update available  keep (project)
+  Unchanged  same (project)
+  New upstream  fresh (project)
+$ allagents skill update --scope project --yes
+Checking skills from source: uat/demo
+Found 1 skill update.
+
+Updating keep…
+  ✓ Updated keep
+  – Unchanged same
++ New upstream: fresh from uat/demo
+Done: 1 updated, 1 unchanged, 0 removed, 0 retained, 0 skipped.
+$

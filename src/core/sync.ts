@@ -82,6 +82,7 @@ import {
   collectPluginCopilotHooks,
   syncCopilotProjectHooks,
 } from './copilot-hooks.js';
+import { prepareWorkspaceLock, type LockedPlugins } from './workspace-lock.js';
 import { processManagedRepos } from './managed-repos.js';
 import {
   ensureMarketplacesRegistered,
@@ -354,6 +355,7 @@ export interface LegacyVscodeImportPreview {
  * Options for workspace sync
  */
 export interface SyncOptions {
+  lockfile?: 'write' | 'frozen';
   /** Report physical plugin source checks and transfers without writing output. */
   onPluginProgress?: FetchOptions['onProgress'];
   /** Approve an import whose prior folder/name baseline cannot be reconstructed. */
@@ -1572,6 +1574,7 @@ async function validatePlugin(
   offline: boolean,
   onProgress?: FetchOptions['onProgress'],
   componentPolicy?: PluginComponentPolicy,
+  locked?: LockedPlugins,
 ): Promise<ValidatedPlugin> {
   // Check for plugin@marketplace format first
   if (isPluginSpec(pluginSource)) {
@@ -1610,7 +1613,7 @@ async function validatePlugin(
     const parsed = parseRemotePluginSource(pluginSource);
 
     // Fetch remote plugin (with offline option and branch if specified)
-    const fetchResult = await fetchPlugin(pluginSource, {
+    const fetchResult = locked ? locked(pluginSource) : await fetchPlugin(pluginSource, {
       offline,
       ...(onProgress && { onProgress }),
       ...(parsed?.branch && { branch: parsed.branch }),
@@ -1777,6 +1780,7 @@ export async function validateAllPlugins(
   workspacePath: string,
   offline: boolean,
   onProgress?: FetchOptions['onProgress'],
+  locked?: LockedPlugins,
 ): Promise<ValidatedPlugin[]> {
   return Promise.all(
     plans.map(
@@ -1823,7 +1827,7 @@ export async function validateAllPlugins(
               ...(exclude && { exclude }),
               ...(hooks === false && { hooks }),
               ...(skillOnly && { skillOnly }),
-            });
+            }, locked);
             if (validated.success && validated.components?.skills.includes(validated.resolved)) {
               const skills = await collectPluginSkills(validated.resolved, source, undefined, undefined, undefined, undefined, undefined, validated.components, exclude);
               for (const skill of skills) assertPluginComponentTree(validated.resolved, skill.skillPath, exclude);
@@ -3098,6 +3102,7 @@ async function dedupePlannedAgentFiles(
 async function buildSourcesProvenance(
   validatedPlugins: ValidatedPlugin[],
   pluginEntries: PluginEntry[],
+  locked?: LockedPlugins,
 ): Promise<Record<string, SyncStateSource>> {
   const sources: Record<string, SyncStateSource> = {};
 
@@ -3116,8 +3121,8 @@ async function buildSourcesProvenance(
     const parsed = parseRemotePluginSource(spec);
     if (!parsed) continue;
 
-    // Re-call fetchPlugin to pick up the cached resolvedSha / resolvedRef.
-    const fetchResult = await fetchPlugin(spec, {
+    // Record the revision actually used for validation and copying.
+    const fetchResult = locked ? locked(spec) : await fetchPlugin(spec, {
       ...(parsed.branch && { branch: parsed.branch }),
     });
     if (!fetchResult.success || !fetchResult.resolvedSha) continue;
@@ -3245,6 +3250,9 @@ export async function syncWorkspace(
     );
   }
 
+  const lock = options.lockfile
+    ? await prepareWorkspaceLock(configDir, pluginPlans, options.lockfile, offline)
+    : undefined;
   const workspaceClients = config.clients;
   const filteredPlans = pluginPlans.filter(
     (plan) => plan.clients.length > 0 || plan.nativeClients.length > 0,
@@ -3311,7 +3319,7 @@ export async function syncWorkspace(
   // Step 1: Validate all plugins before any destructive action
   const validatedPlugins = await sw.measure(
     'plugin-validation',
-    () => validateAllPlugins(filteredPlans, workspacePath, offline, options.onPluginProgress),
+    () => validateAllPlugins(filteredPlans, workspacePath, offline, options.onPluginProgress, lock?.resolve),
     `${filteredPlans.length} plugin(s)`,
   );
 
@@ -3865,7 +3873,7 @@ export async function syncWorkspace(
 
   // Persist sync state (skip in dry-run mode)
   if (!dryRun) {
-    const sources = await buildSourcesProvenance(filePlugins, config.plugins);
+    const sources = await buildSourcesProvenance(filePlugins, config.plugins, lock?.resolve);
     await sw.measure('persist-state', () =>
       persistSyncState(workspacePath, newStatePaths, {
         ...(vscodeState && { vscodeState }),
@@ -3886,6 +3894,9 @@ export async function syncWorkspace(
     );
   }
 
+  if (lock && options.lockfile === 'write' && !dryRun && !hasFailures) {
+    await lock.publish();
+  }
   const uniqueWarnings = [...new Set(warnings)];
   return {
     success: !hasFailures,

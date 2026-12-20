@@ -91,6 +91,8 @@ export const syncMeta: AgentCommandMeta = {
     'allagents update --offline',
     'allagents update --verbose',
     'allagents update --scope project',
+    'allagents update --write-lockfile',
+    'allagents update --frozen-lockfile',
     'allagents workspace update --scope user',
     'allagents update --profile work --profile review',
     'allagents workspace update --profile work',
@@ -98,6 +100,8 @@ export const syncMeta: AgentCommandMeta = {
   expectedOutput:
     'By default attempts user workspace, installed declared profiles, and project workspace in order without stopping later passes after a failure. --scope project selects only the current project; --scope user selects user workspace and installed profiles. With --profile, validates and updates only selected profiles that are both installed and declared; cannot combine with --scope. Exit 1 after all applicable passes if any pass fails.',
   options: [
+    { flag: '--write-lockfile', type: 'boolean', description: 'Resolve project Git file plugins and write .allagents/workspace.lock' },
+    { flag: '--frozen-lockfile', type: 'boolean', description: 'Restore project Git file plugins at locked commits' },
     { flag: '--yes', short: '-y', type: 'boolean', description: 'Approve legacy VS Code repository write-back without prompting' },
     {
       flag: '--offline',

@@ -298,6 +298,8 @@ export interface WorkspaceSyncCommandOptions {
   readonly force: boolean;
   readonly verbose: boolean;
   readonly noManaged: boolean;
+  readonly frozenLockfile?: boolean;
+  readonly writeLockfile?: boolean;
   readonly profile: readonly string[];
   readonly scope?: string | undefined;
 }
@@ -489,6 +491,18 @@ export async function executeWorkspaceSyncCommand(
       throw new Error('--scope and --profile cannot be combined.');
     }
 
+    const lockfile = options.frozenLockfile ? 'frozen' : options.writeLockfile ? 'write' : undefined;
+    if (options.frozenLockfile && options.writeLockfile) {
+      throw new Error('--write-lockfile and --frozen-lockfile cannot be combined.');
+    }
+    if (lockfile && (targetedProfileUpdate || (options.scope && options.scope !== 'project'))) {
+      throw new Error('Workspace lock flags support only --scope project and cannot be combined with --profile.');
+    }
+    if (options.writeLockfile && options.offline) {
+      throw new Error('--write-lockfile requires online Git resolution.');
+    }
+    const scope = lockfile ? 'project' : options.scope;
+
     if (!isJsonMode() && options.dryRun) {
       console.log('Dry run mode - no changes will be made\n');
     }
@@ -498,12 +512,12 @@ export async function executeWorkspaceSyncCommand(
 
     if (!targetedProfileUpdate) {
       userConfigExists =
-        options.scope !== 'project' && dependencies.userConfigExists();
+        scope !== 'project' && dependencies.userConfigExists();
       projectConfigExists =
-        options.scope !== 'user' &&
+        scope !== 'user' &&
         dependencies.projectConfigExists(process.cwd());
 
-      if (options.scope === 'project' && !projectConfigExists) {
+      if (scope === 'project' && !projectConfigExists) {
         throw new Error(
           'No project workspace configured in the current directory. Run `allagents workspace init` to create one.',
         );
@@ -566,6 +580,7 @@ export async function executeWorkspaceSyncCommand(
           offline: options.offline,
           dryRun: options.dryRun,
           skipManaged: options.noManaged,
+          ...(lockfile && { lockfile }),
           yes: options.yes,
         });
         combined = combined
@@ -611,6 +626,9 @@ export async function executeWorkspaceSyncCommand(
 
     if (combined) {
       printSyncResult(combined, options);
+      if (success && lockfile && !options.dryRun) {
+        console.log(lockfile === 'write' ? 'Wrote .allagents/workspace.lock' : 'Restored Git plugins from .allagents/workspace.lock');
+      }
     }
 
     let separateProfileOutput = combined !== null;
@@ -675,6 +693,8 @@ const syncCmd = command({
       short: 'v',
       description: 'Show informational sync messages',
     }),
+    writeLockfile: flag({ long: 'write-lockfile', description: 'Resolve project Git file plugins and write .allagents/workspace.lock' }),
+    frozenLockfile: flag({ long: 'frozen-lockfile', description: 'Restore project Git file plugins at locked commits' }),
     noManaged: flag({
       long: 'no-managed',
       description: 'Skip managed repository clone/pull operations',

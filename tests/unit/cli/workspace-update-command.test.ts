@@ -30,6 +30,8 @@ const defaultOptions: WorkspaceSyncCommandOptions = {
   force: false,
   verbose: false,
   noManaged: false,
+  writeLockfile: false,
+  frozenLockfile: false,
   profile: [],
   scope: undefined,
 };
@@ -98,6 +100,23 @@ describe('workspace update command', () => {
     setJsonMode(false);
     consoleLog.mockRestore();
     consoleError.mockRestore();
+  });
+
+  test('rejects conflicting lock selectors before any update pass', async () => {
+    for (const conflict of [
+      { frozenLockfile: true, writeLockfile: true },
+      { frozenLockfile: true, scope: 'user' },
+      { writeLockfile: true, scope: 'all' },
+      { frozenLockfile: true, profile: ['example'] },
+      { writeLockfile: true, offline: true },
+    ]) {
+      const calls: string[] = [];
+      await executeWorkspaceSyncCommand({ ...defaultOptions, ...conflict }, commandDependencies({
+        resetFetchCache: () => { calls.push('update'); },
+        exit: (code) => { calls.push(String(code)); },
+      }));
+      expect(calls).toEqual(['1']);
+    }
   });
 
   test('deduplicates repeatable profile selectors and skips both ordinary scopes', async () => {

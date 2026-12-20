@@ -94,7 +94,9 @@ describe('agent command metadata', () => {
   test('update has expected options', () => {
     const syncCmd = allCommands.find((c) => c.command === 'update')!;
     expect(syncCmd.options).toBeInstanceOf(Array);
-    expect(syncCmd.options!.length).toBe(6);
+    expect(syncCmd.options!.length).toBe(8);
+    expect(syncCmd.options!.map(option => option.flag)).toContain('--write-lockfile');
+    expect(syncCmd.options!.map(option => option.flag)).toContain('--frozen-lockfile');
 
     const scope = syncCmd.options!.find((o) => o.flag === '--scope');
     expect(scope).toBeDefined();

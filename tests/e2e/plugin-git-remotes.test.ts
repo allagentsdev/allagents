@@ -305,3 +305,119 @@ test('skill add rejects a padded credential source before human output', () => {
     }
   }
 });
+
+describe('project workspace.lock', () => {
+  const source = 'https://git.example.invalid/team/skills.git';
+  const lockPath = () => join(project, '.allagents', 'workspace.lock');
+  const config = () => join(project, '.allagents', 'workspace.yaml');
+  const frozen = () => run(['update', '--frozen-lockfile']);
+  const refresh = () => run(['update', '--write-lockfile']);
+
+  beforeEach(() => {
+    writeFileSync(config(), `version: 2
+repositories: []
+clients: [codex]
+plugins:
+  - source: '${source}#subdir=collection/fixture'
+    ref: v1
+    install: file
+  - source: '${source}#ref=main&subdir=collection/unselected'
+    install: file
+`);
+  });
+
+  test('restores a moved tag on a clean machine, then explicitly refreshes it', () => {
+    const first = git(upstream, 'rev-parse', 'HEAD');
+    const initial = refresh();
+    expect(initial.exit, initial.stdout + initial.stderr).toBe(0);
+    const original = readFileSync(lockPath(), 'utf8');
+    expect(JSON.parse(original).plugins.map((p: { commit: string }) => p.commit)).toEqual([first, first]);
+    writeFileSync(join(upstream, 'collection/fixture/SKILL.md'), content('two'));
+    git(upstream, 'commit', '-am', 'advance');
+    git(upstream, 'tag', '-f', 'v1');
+    git(upstream, 'push', '--force', remote, 'main', 'v1');
+    rmSync(home, { recursive: true });
+    mkdirSync(home);
+    rmSync(join(project, '.codex'), { recursive: true });
+    rmSync(join(project, '.allagents/sync-state.json'));
+    const restored = frozen();
+    expect(restored.exit, restored.stdout + restored.stderr).toBe(0);
+    expect(readFileSync(artifact('codex'), 'utf8')).toBe(content('one'));
+    expect(existsSync(join(project, '.codex/skills/unselected/SKILL.md'))).toBe(true);
+    expect(readFileSync(lockPath(), 'utf8')).toBe(original);
+    expect(run(['update', '--frozen-lockfile', '--offline']).exit).toBe(0);
+    expect(run(['update', '--scope', 'project']).exit).toBe(0);
+    expect(readFileSync(artifact('codex'), 'utf8')).toBe(content('two'));
+    expect(readFileSync(lockPath(), 'utf8')).toBe(original);
+    expect(frozen().exit).toBe(0);
+    expect(readFileSync(artifact('codex'), 'utf8')).toBe(content('one'));
+    expect(refresh().exit).toBe(0);
+    expect(readFileSync(artifact('codex'), 'utf8')).toBe(content('two'));
+    expect(readFileSync(lockPath(), 'utf8')).not.toBe(original);
+  }, 45000);
+
+  test('keeps distinct commits for the same GitHub plugin at two refs', () => {
+    writeFileSync(gitConfig, `[url "file://${remote}"]\n  insteadOf = https://github.com/example/bundle.git\n`);
+    writeFileSync(join(upstream, 'collection/fixture/SKILL.md'), content('two'));
+    git(upstream, 'commit', '-am', 'advance main only');
+    git(upstream, 'push', remote, 'main');
+    writeFileSync(config(), `version: 2
+repositories: []
+clients: [codex, pi]
+plugins:
+  - source: example/bundle@v1/collection/fixture
+    clients: [codex]
+    install: file
+  - source: example/bundle@main/collection/fixture
+    clients: [pi]
+    install: file
+`);
+    const initial = refresh();
+    expect(initial.exit, initial.stdout + initial.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(lockPath(), 'utf8')).plugins).toEqual([
+      { source: 'example/bundle@main/collection/fixture', commit: git(upstream, 'rev-parse', 'main') },
+      { source: 'example/bundle@v1/collection/fixture', commit: git(upstream, 'rev-parse', 'v1') },
+    ]);
+    expect(frozen().exit).toBe(0);
+    for (const [client, version] of [['codex', 'one'], ['pi', 'two']] as const) {
+      const skill = join(project, `.${client}`, 'skills', 'example_fixture_fixture', 'SKILL.md');
+      expect(readFileSync(skill, 'utf8').trim().endsWith(version)).toBe(true);
+    }
+  }, 30000);
+
+  test('rejects a local plugin without publishing a partial lock', () => {
+    writeFileSync(config(), readFileSync(config(), 'utf8') + '  - ./local\n');
+    const result = refresh();
+    expect(result.exit).toBe(1);
+    expect(result.stdout).toContain('direct Git file plugins');
+    expect(existsSync(lockPath())).toBe(false);
+    expect(existsSync(artifact('codex'))).toBe(false);
+  }, 10000);
+
+  test('missing, stale, malformed and unreachable pins fail before project or user writes', () => {
+    expect(frozen().exit).toBe(1);
+    expect(existsSync(join(home, '.allagents/workspace.yaml'))).toBe(false);
+    expect(existsSync(join(project, '.allagents/sync-state.json'))).toBe(false);
+    expect(refresh().exit).toBe(0);
+    const state = join(project, '.allagents/sync-state.json');
+    const before = readFileSync(state, 'utf8');
+    const { plugins } = JSON.parse(readFileSync(lockPath(), 'utf8'));
+    writeFileSync(artifact('codex'), 'user changes');
+    writeFileSync(join(project, 'skills-lock.json'), 'untouched');
+    for (const entries of [
+      plugins.slice(1), [...plugins, plugins[0]],
+      [plugins[0], { ...plugins[1], commit: 'main' }],
+      [plugins[0], { ...plugins[1], commit: 'a'.repeat(40) }],
+    ]) {
+      const bytes = JSON.stringify({ version: 1, plugins: entries });
+      writeFileSync(lockPath(), bytes);
+      const result = frozen();
+      expect(result.exit, result.stdout).toBe(1);
+      expect(JSON.parse(result.stdout).success).toBe(false);
+      expect(readFileSync(state, 'utf8')).toBe(before);
+      expect(readFileSync(lockPath(), 'utf8')).toBe(bytes);
+      expect(readFileSync(artifact('codex'), 'utf8')).toBe('user changes');
+      expect(readFileSync(join(project, 'skills-lock.json'), 'utf8')).toBe('untouched');
+    }
+  }, 45000);
+});

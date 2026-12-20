@@ -282,6 +282,37 @@ This means your personal commands, skills, or customizations in `.claude/command
 
 AllAgents tracks synced files in `.allagents/sync-state.json`. This file is automatically created and updated on each sync.
 
+### Locking Git plugins
+
+For projects that use direct Git file plugins, commit the resolved revisions
+alongside your declarations. Run these commands at the project root.
+
+```bash
+# Resolve current revisions, sync, and create or refresh the lock
+allagents update --write-lockfile
+git add .allagents/workspace.yaml .allagents/workspace.lock
+
+# On a teammate’s machine or in CI
+allagents update --frozen-lockfile
+```
+
+The version 1 JSON lock records the effective source (including ref and
+subdirectory) and full commit for each distinct plugin source. Review changes
+before committing. Ordinary `allagents update` still follows configured refs
+and leaves the lock alone. A frozen update rejects missing, extra, duplicate,
+or invalid pins before changing project files. If a branch or tag moves, a
+clean machine must still be able to fetch the pinned commit. Restore remote
+access or deliberately refresh the lock. With `--offline`, frozen updates
+require a clean local locked checkout. Refresh requires network access.
+A dry run may populate the Git cache but leaves the project and lock unchanged.
+
+Both flags imply `--scope project` and exclude user and profile updates.
+Use them only with direct GitHub or Git sources installed in file mode.
+Projects with local, marketplace, package, or native plugins cannot use these
+flags. Workspace file sources and managed repositories retain their usual
+behavior and are outside the lock. Use `--no-managed` to skip managed repos.
+The lock is independent of local sync state and npx skills lockfiles.
+
 ### Reconciliation Scope
 
 To apply only the current project's declarations:

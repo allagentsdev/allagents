@@ -201,3 +201,11 @@ existing skill list consumers retain the plugin-oriented output contract.
 Treat a `skillOnly` declaration as a single SKILL.md directory through install,
 update preflight and sync. Files inside the directory may support the skill.
 Its hooks, commands, and settings must never become separate client resources.
+
+## Project plugin locks
+
+Use each file plan's full effective source (including ref and subdirectory)
+for workspace.lock. Sync-state provenance keys can collapse distinct GitHub
+refs. Never reconstruct pins from sync state or another installer's lock.
+Use the same prepared checkout for validation, copying and provenance. Keep
+commit checkouts alive for portable launchers and isolated from floating caches.

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.30.0](https://github.com/allagentsdev/allagents/compare/v1.29.4...v1.30.0) (2026-12-20)
+
+
+### Added
+
+* **cli:** preview upstream skill changes and report unchanged skills ([#663](https://github.com/allagentsdev/allagents/issues/663)) ([9eb9308](https://github.com/allagentsdev/allagents/commit/9eb9308967a2a30e5b107f599c43a3c127f46093))
+* **cli:** show read-only skill lock hints in resource inventory ([#661](https://github.com/allagentsdev/allagents/issues/661)) ([85911c2](https://github.com/allagentsdev/allagents/commit/85911c2d2b90267db4100592e2f950f6fa03e56a))
+* **plugins:** show installed contents and check for updates ([#665](https://github.com/allagentsdev/allagents/issues/665)) ([de33220](https://github.com/allagentsdev/allagents/commit/de332201c235fbe70eaa237835f4a5451ab39d2a))
+
 ## [1.29.4](https://github.com/allagentsdev/allagents/compare/v1.29.3...v1.29.4) (2026-12-15)
 
 

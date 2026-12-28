@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.2](https://github.com/allagentsdev/allagents/compare/v1.30.1...v1.30.2) (2026-12-28)
+
+
+### Fixed
+
+* **deps-dev:** bump the routine-updates group with 3 updates ([#669](https://github.com/allagentsdev/allagents/issues/669)) ([de18121](https://github.com/allagentsdev/allagents/commit/de18121f4c2536c6d9e13e6254b933e0c2bce663))
+
 ## [1.30.1](https://github.com/allagentsdev/allagents/compare/v1.30.0...v1.30.1) (2026-12-23)
 
 
